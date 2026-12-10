@@ -3,7 +3,7 @@ import { Company } from '../types';
 export const MOCK_COMPANIES: Company[] = [
   {
     id: 'comp_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'ABC Technologies',
     industry: 'Enterprise Software & Cloud',
     website: 'https://abctechnologies.io',
@@ -21,7 +21,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Vertex Logistics Global',
     industry: 'Logistics & Supply Chain',
     website: 'https://vertexlogistics.com',
@@ -39,7 +39,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Helios Clean Energy',
     industry: 'Renewable Energy & Solar',
     website: 'https://heliosenergy.co',
@@ -57,7 +57,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Quantum Health Systems',
     industry: 'Healthcare & Diagnostics',
     website: 'https://quantumhealth.in',
@@ -75,7 +75,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'NexaPay Solutions',
     industry: 'Fintech & Digital Payments',
     website: 'https://nexapay.network',
@@ -93,7 +93,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Stellar Precision Robotics',
     industry: 'Industrial Automation',
     website: 'https://stellarrobotics.com',
@@ -111,7 +111,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Aura Cloud Infrastructure',
     industry: 'Cloud Managed Services',
     website: 'https://auracloud.tech',
@@ -129,7 +129,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Zenith Financial Advisory',
     industry: 'Financial Services & Wealth',
     website: 'https://zenithadvisory.in',
@@ -147,7 +147,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_9',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'PulseBio Therapeutics',
     industry: 'Biotechnology & Life Sciences',
     website: 'https://pulsebio.com',
@@ -165,7 +165,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_10',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'OmniRetail Omnichannel Labs',
     industry: 'E-commerce & Retail Tech',
     website: 'https://omniretail.store',
@@ -183,7 +183,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_11',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Cobalt Cyber Defense',
     industry: 'Cybersecurity & Compliance',
     website: 'https://cobaltcyber.security',
@@ -201,7 +201,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_12',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Terraform Agro Farms',
     industry: 'Agritech & Food Processing',
     website: 'https://terraformagro.in',
@@ -219,7 +219,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_13',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Skyline Urban Infra',
     industry: 'Construction & Real Estate',
     website: 'https://skylineurban.in',
@@ -237,7 +237,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_14',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'BlueWave Maritime Fleet',
     industry: 'Shipping & Marine Transport',
     website: 'https://bluewavefleet.com',
@@ -255,7 +255,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_15',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Vanguard Industrial Pumps',
     industry: 'Heavy Machinery & Manufacturing',
     website: 'https://vanguardpumps.com',
@@ -273,7 +273,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_16',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Prism Media Works',
     industry: 'Digital Marketing & Creative',
     website: 'https://prismmedia.co',
@@ -291,7 +291,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_17',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Crestview Hospitality Group',
     industry: 'Hospitality & Leisure',
     website: 'https://crestviewhotels.in',
@@ -309,7 +309,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_18',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Kore Semiconductor Labs',
     industry: 'Hardware & Electronics',
     website: 'https://koresemi.com',
@@ -327,7 +327,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_19',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Acuity Legal Advocates',
     industry: 'Legal Services & Advisory',
     website: 'https://acuitylegal.in',
@@ -345,7 +345,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_20',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'SwiftDeliver Express',
     industry: 'Courier & Last-Mile Delivery',
     website: 'https://swiftdeliver.in',
@@ -363,7 +363,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_21',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Optima Insurance Brokers',
     industry: 'Insurance & Risk Management',
     website: 'https://optimainsure.co.in',
@@ -381,7 +381,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_22',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'GreenLeaf Packaging Tech',
     industry: 'Sustainable Packaging',
     website: 'https://greenleafpack.com',
@@ -399,7 +399,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_23',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Edify Learning EdTech',
     industry: 'Education Technology & Upskilling',
     website: 'https://edifylearn.ai',
@@ -417,7 +417,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_24',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Titan Forge Steel Products',
     industry: 'Metals & Mining Equipment',
     website: 'https://titanforge.co.in',
@@ -435,7 +435,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_25',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Apex Diagnostic Labs',
     industry: 'Pathology & Genomics',
     website: 'https://apexdiagnostic.in',
@@ -453,7 +453,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_26',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Solace Pharma Formulations',
     industry: 'Pharmaceuticals',
     website: 'https://solacepharma.com',
@@ -471,7 +471,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_27',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Hyperion Aerospace Components',
     industry: 'Aviation & Defense Systems',
     website: 'https://hyperionaero.com',
@@ -489,7 +489,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_28',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Sterling Retail Hypermarkets',
     industry: 'FMCG & Supermarket Retail',
     website: 'https://sterlingretail.in',
@@ -507,7 +507,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_29',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Lumina Energy Storage',
     industry: 'Battery Tech & EV Storage',
     website: 'https://luminaenergy.tech',
@@ -525,7 +525,7 @@ export const MOCK_COMPANIES: Company[] = [
   },
   {
     id: 'comp_30',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Falcon Infotech Solutions',
     industry: 'IT Services & System Integration',
     website: 'https://falconinfotech.com',

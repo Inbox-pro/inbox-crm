@@ -27,7 +27,12 @@ export function parseDateToLocal(dateInput: string | Date | undefined): Date | n
   return null;
 }
 
-export function isDateInRange(dateInput: string | Date | undefined, range: string): boolean {
+export function isDateInRange(
+  dateInput: string | Date | undefined,
+  range: string,
+  customStart?: string,
+  customEnd?: string
+): boolean {
   if (!range || range === 'All' || range === 'All Time' || range === 'All Dates' || range === 'All Timeline') {
     return true;
   }
@@ -45,6 +50,12 @@ export function isDateInRange(dateInput: string | Date | undefined, range: strin
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
   switch (range) {
+    case 'Custom': {
+      const startTime = customStart ? new Date(`${customStart}T00:00:00`).getTime() : -Infinity;
+      const endTime = customEnd ? new Date(`${customEnd}T23:59:59.999`).getTime() : Infinity;
+      return time >= startTime && time <= endTime;
+    }
+
     case 'Today':
     case 'Due Today':
     case 'Added Today':
@@ -53,6 +64,7 @@ export function isDateInRange(dateInput: string | Date | undefined, range: strin
       return (time >= startOfToday && time <= endOfToday) || (time <= endOfToday && time >= startOfToday - 12 * 3600 * 1000);
 
     case '7 Days':
+    case 'This Week':
     case 'Last 7 Days':
       // Accommodates both created/activity in past 7 days AND tasks/deals due in next 7 days
       return time >= startOfToday - 7 * msDay && time <= endOfToday + 7 * msDay;
@@ -61,6 +73,7 @@ export function isDateInRange(dateInput: string | Date | undefined, range: strin
       return time >= startOfToday && time <= endOfToday + 7 * msDay;
 
     case '30 Days':
+    case 'This Month':
     case 'Last 30 Days':
       // Accommodates created in past 30 days and upcoming in next 30 days
       return time >= startOfToday - 30 * msDay && time <= endOfToday + 30 * msDay;

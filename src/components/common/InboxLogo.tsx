@@ -71,8 +71,8 @@ export const InboxLogo: React.FC<InboxLogoProps> = ({
               Inbox
             </span>
             {crmBadge && (
-              <span className={`font-extrabold uppercase rounded-md bg-blue-600 text-white shadow-xs ${sizeStyles.badge}`}>
-                CRM
+              <span className={`font-extrabold uppercase whitespace-nowrap rounded-md bg-blue-600 text-white shadow-xs ${sizeStyles.badge}`}>
+                Sales CRM
               </span>
             )}
           </div>

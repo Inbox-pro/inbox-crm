@@ -1,12 +1,27 @@
 import { Activity, ActivityType } from '../types';
-import { mockDb } from '../mock/db';
-import { ApiResponse, simulateNetworkLatency } from './api';
+import { getLoadedMockDb, loadMockDb } from '../utils/mockLoader';
+import {
+  ApiResponse,
+  fetchApi,
+  isOfflineFallbackError,
+  notifyCrmDataChanged,
+  simulateNetworkLatency,
+} from './api';
+import {
+  buildQueryString,
+  filterByRelatedEntityParams,
+  matchesRelatedEntity,
+  paginateRecords,
+} from './serviceHelpers';
 import { isDateInRange } from '../utils/dateFilter';
 
 export interface ActivityFilterParams {
   type?: ActivityType | 'All';
   search?: string;
   dateRange?: string;
+  startDate?: string;
+  endDate?: string;
+  relatedEntityId?: string;
   relatedLeadId?: string;
   relatedContactId?: string;
   relatedCompanyId?: string;
@@ -18,54 +33,67 @@ export interface ActivityFilterParams {
 
 export const activitiesService = {
   async getActivities(params: ActivityFilterParams = {}): Promise<ApiResponse<Activity[]>> {
-    let list = mockDb.getActivities();
+    try {
+      const entityFilter =
+        params.relatedEntityId ||
+        params.relatedLeadId ||
+        params.relatedContactId ||
+        params.relatedCompanyId ||
+        params.relatedDealId;
+      const qs = buildQueryString({
+        type: params.type,
+        search: params.search,
+        dateRange: params.dateRange,
+        startDate: params.startDate,
+        endDate: params.endDate,
+        performedById: params.performedById,
+        relatedEntityId: entityFilter,
+        page: params.page,
+        pageSize: params.pageSize,
+      });
+      const res = await fetchApi<Activity[]>(`/activities${qs ? `?${qs}` : ''}`);
+      if (res.success && Array.isArray(res.data)) {
+        return res;
+      }
+    } catch {
+      // Offline fallback
+    }
+
+    const mockDb = await loadMockDb();
+    let list = [...mockDb.getActivities()];
 
     if (params.dateRange && params.dateRange !== 'All') {
-      list = list.filter(a => isDateInRange(a.occurredAt, params.dateRange!));
+      list = list.filter((a) =>
+        isDateInRange(a.occurredAt, params.dateRange!, params.startDate, params.endDate)
+      );
     }
 
     if (params.type && params.type !== 'All') {
-      list = list.filter(a => a.type === params.type);
+      list = list.filter((a) => a.type === params.type);
     }
 
     if (params.search && params.search.trim() !== '') {
       const q = params.search.toLowerCase().trim();
       list = list.filter(
-        a =>
+        (a) =>
           a.title.toLowerCase().includes(q) ||
           a.description.toLowerCase().includes(q) ||
-          a.performedByName.toLowerCase().includes(q)
+          a.performedByName.toLowerCase().includes(q) ||
+          (a.relatedEntityName || '').toLowerCase().includes(q) ||
+          (a.relatedCompanyName || '').toLowerCase().includes(q) ||
+          (a.attendees || '').toLowerCase().includes(q)
       );
     }
 
-    if (params.relatedLeadId) {
-      list = list.filter(a => a.relatedLeadId === params.relatedLeadId);
-    }
-
-    if (params.relatedContactId) {
-      list = list.filter(a => a.relatedContactId === params.relatedContactId);
-    }
-
-    if (params.relatedCompanyId) {
-      list = list.filter(a => a.relatedCompanyId === params.relatedCompanyId);
-    }
-
-    if (params.relatedDealId) {
-      list = list.filter(a => a.relatedDealId === params.relatedDealId);
-    }
-
+    list = filterByRelatedEntityParams(list, params);
     if (params.performedById && params.performedById !== 'All') {
-      list = list.filter(a => a.performedById === params.performedById);
+      list = list.filter((a) => a.performedById === params.performedById);
     }
 
-    // Sort descending by date
     list.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
 
-    const total = list.length;
-    if (params.page && params.pageSize) {
-      const start = (params.page - 1) * params.pageSize;
-      list = list.slice(start, start + params.pageSize);
-    }
+    const { data: pagedData, total } = paginateRecords(list, params.page, params.pageSize);
+    list = pagedData;
 
     return simulateNetworkLatency({
       success: true,
@@ -78,8 +106,53 @@ export const activitiesService = {
     });
   },
 
-  async createActivity(data: Omit<Activity, 'id' | 'organizationId'>): Promise<ApiResponse<Activity>> {
+  async getActivitiesByEntity(entityId: string): Promise<ApiResponse<Activity[]>> {
+    try {
+      const res = await fetchApi<Activity[]>(`/activities/entity/${encodeURIComponent(entityId)}`);
+      if (res.success && Array.isArray(res.data)) {
+        const loadedDb = getLoadedMockDb();
+        if (res.data.length > 0 || !loadedDb || loadedDb.getActivities().length === 0) {
+          return res;
+        }
+      }
+    } catch {
+      // Offline fallback to mockDb
+    }
+
+    const mockDb = await loadMockDb();
+    const list = mockDb
+      .getActivities()
+      .filter((a) => matchesRelatedEntity(a, entityId))
+      .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+
+    return simulateNetworkLatency({
+      success: true,
+      data: list,
+      meta: { total: list.length },
+    });
+  },
+
+  async createActivity(
+    data: Omit<Activity, 'id' | 'organizationId'>
+  ): Promise<ApiResponse<Activity>> {
+    try {
+      const res = await fetchApi<Activity>('/activities', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+      if (res.success && res.data) {
+        notifyCrmDataChanged();
+        return res;
+      }
+    } catch (err) {
+      if (!isOfflineFallbackError(err)) {
+        throw err;
+      }
+    }
+
+    const mockDb = await loadMockDb();
     const created = mockDb.createActivity(data);
+    notifyCrmDataChanged();
     return simulateNetworkLatency({
       success: true,
       data: created,

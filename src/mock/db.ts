@@ -7,23 +7,25 @@ import { MOCK_DEALS } from './deals';
 import { MOCK_TASKS } from './tasks';
 import { MOCK_ACTIVITIES } from './activities';
 import { MOCK_ORGANIZATIONS, MOCK_PIPELINE_STAGES, MOCK_CUSTOM_FIELDS } from './settings';
+import { MULTI_TENANT_MOCK_ADDITIONS } from './multiTenantData';
+import { getActiveOrganizationId, setActiveOrganizationStorage } from '../services/api';
+import { calculatePredictiveLeadScore } from '../utils/leadScoring';
 
 class MockDatabase {
-  private users: User[] = [...MOCK_USERS];
-  private companies: Company[] = [...MOCK_COMPANIES];
-  private contacts: Contact[] = [...MOCK_CONTACTS];
-  private leads: Lead[] = [...MOCK_LEADS];
-  private deals: Deal[] = [...MOCK_DEALS];
-  private tasks: Task[] = [...MOCK_TASKS];
-  private activities: Activity[] = [...MOCK_ACTIVITIES];
-  private organizations: Organization[] = [...MOCK_ORGANIZATIONS];
+  private users: User[] = [];
+  private companies: Company[] = [];
+  private contacts: Contact[] = [];
+  private leads: Lead[] = [];
+  private deals: Deal[] = [];
+  private tasks: Task[] = [];
+  private activities: Activity[] = [];
+  private organizations: Organization[] = [MOCK_ORGANIZATIONS[0]];
   private pipelineStages: PipelineStageConfig[] = [...MOCK_PIPELINE_STAGES];
-  private customFields: CustomFieldConfig[] = [...MOCK_CUSTOM_FIELDS];
-  private activeOrganizationId: string = 'org_nexus_01';
+  private customFields: CustomFieldConfig[] = [];
+  private activeOrganizationId: string = getActiveOrganizationId();
 
   constructor() {
     this.loadFromStorage();
-    this.normalizeMockDates();
   }
 
   private normalizeMockDates() {
@@ -34,7 +36,7 @@ class MockDatabase {
     // Check if dates require calibration to current live timestamp
     let needsRefresh = true;
     try {
-      const dateVersion = localStorage.getItem('nexus_crm_date_v5');
+      const dateVersion = localStorage.getItem('inbox_crm_date_v5');
       if (dateVersion === 'v5' && this.leads.length > 0) {
         const leadDiff = Math.abs(now - new Date(this.leads[0].createdAt || 0).getTime());
         if (leadDiff < 24 * msHour) {
@@ -171,7 +173,7 @@ class MockDatabase {
       });
 
       try {
-        localStorage.setItem('nexus_crm_date_v5', 'v5');
+        localStorage.setItem('inbox_crm_date_v5', 'v5');
       } catch {}
 
       this.saveToStorage();
@@ -180,30 +182,34 @@ class MockDatabase {
 
   private loadFromStorage() {
     try {
-      const stored = localStorage.getItem('nexus_crm_db_state_v1');
+      const stored = localStorage.getItem('inbox_crm_local_state_v2');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed.leads && parsed.deals) {
-          this.leads = parsed.leads;
-          this.deals = parsed.deals;
-          this.contacts = parsed.contacts || this.contacts;
-          this.companies = parsed.companies || this.companies;
-          this.tasks = parsed.tasks || this.tasks;
-          this.activities = parsed.activities || this.activities;
-          this.users = parsed.users || this.users;
-          this.pipelineStages = parsed.pipelineStages || this.pipelineStages;
-          this.customFields = parsed.customFields || this.customFields;
-          this.activeOrganizationId = parsed.activeOrganizationId || this.activeOrganizationId;
+        if (Array.isArray(parsed.leads)) this.leads = parsed.leads;
+        if (Array.isArray(parsed.deals)) this.deals = parsed.deals;
+        if (Array.isArray(parsed.contacts)) this.contacts = parsed.contacts;
+        if (Array.isArray(parsed.companies)) this.companies = parsed.companies;
+        if (Array.isArray(parsed.tasks)) this.tasks = parsed.tasks;
+        if (Array.isArray(parsed.activities)) this.activities = parsed.activities;
+        if (Array.isArray(parsed.users)) this.users = parsed.users;
+        if (Array.isArray(parsed.pipelineStages)) this.pipelineStages = parsed.pipelineStages;
+        if (Array.isArray(parsed.customFields)) this.customFields = parsed.customFields;
+        if (Array.isArray(parsed.organizations) && parsed.organizations.length > 0) {
+          this.organizations = parsed.organizations;
+        }
+        if (parsed.activeOrganizationId) {
+          this.activeOrganizationId = parsed.activeOrganizationId;
+          setActiveOrganizationStorage(this.activeOrganizationId);
         }
       }
     } catch {
-      // Ignore storage errors in restricted sandbox environments
+      // Ignore storage errors in restricted environments
     }
   }
 
   private saveToStorage() {
     try {
-      localStorage.setItem('nexus_crm_db_state_v1', JSON.stringify({
+      localStorage.setItem('inbox_crm_local_state_v2', JSON.stringify({
         leads: this.leads,
         deals: this.deals,
         contacts: this.contacts,
@@ -213,25 +219,30 @@ class MockDatabase {
         users: this.users,
         pipelineStages: this.pipelineStages,
         customFields: this.customFields,
+        organizations: this.organizations,
         activeOrganizationId: this.activeOrganizationId,
       }));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('crm-data-changed'));
+      }
     } catch {
       // Storage unavailable or quota exceeded
     }
   }
 
   public resetToDefaults() {
-    this.users = [...MOCK_USERS];
-    this.companies = [...MOCK_COMPANIES];
-    this.contacts = [...MOCK_CONTACTS];
-    this.leads = [...MOCK_LEADS];
-    this.deals = [...MOCK_DEALS];
-    this.tasks = [...MOCK_TASKS];
-    this.activities = [...MOCK_ACTIVITIES];
+    this.users = [...MOCK_USERS, ...MULTI_TENANT_MOCK_ADDITIONS.users];
+    this.companies = [...MOCK_COMPANIES, ...MULTI_TENANT_MOCK_ADDITIONS.companies];
+    this.contacts = [...MOCK_CONTACTS, ...MULTI_TENANT_MOCK_ADDITIONS.contacts];
+    this.leads = [...MOCK_LEADS, ...MULTI_TENANT_MOCK_ADDITIONS.leads];
+    this.deals = [...MOCK_DEALS, ...MULTI_TENANT_MOCK_ADDITIONS.deals];
+    this.tasks = [...MOCK_TASKS, ...MULTI_TENANT_MOCK_ADDITIONS.tasks];
+    this.activities = [...MOCK_ACTIVITIES, ...MULTI_TENANT_MOCK_ADDITIONS.activities];
     this.organizations = [...MOCK_ORGANIZATIONS];
     this.pipelineStages = [...MOCK_PIPELINE_STAGES];
     this.customFields = [...MOCK_CUSTOM_FIELDS];
-    this.activeOrganizationId = 'org_nexus_01';
+    this.activeOrganizationId = 'org_inbox_01';
+    setActiveOrganizationStorage('org_inbox_01');
     this.saveToStorage();
   }
 
@@ -241,6 +252,7 @@ class MockDatabase {
 
   public setActiveOrganizationId(orgId: string): void {
     this.activeOrganizationId = orgId;
+    setActiveOrganizationStorage(orgId);
     this.saveToStorage();
   }
 
@@ -248,9 +260,42 @@ class MockDatabase {
     return [...this.organizations];
   }
 
+  public createOrganization(data: {
+    name: string;
+    industry: string;
+    currency: string;
+    currencySymbol: string;
+    timezone: string;
+    plan: 'Starter' | 'Professional' | 'Enterprise';
+  }): Organization {
+    const slug = data.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 20) || 'tenant';
+    const created: Organization = {
+      id: `org_${slug}_${Date.now().toString(36).slice(-4)}`,
+      name: data.name,
+      industry: data.industry,
+      currency: data.currency,
+      currencySymbol: data.currencySymbol,
+      timezone: data.timezone,
+      plan: data.plan,
+      createdAt: new Date().toISOString(),
+    };
+    this.organizations = [...this.organizations, created];
+    this.saveToStorage();
+    return created;
+  }
+
+  private matchesOrganization(orgId?: string): boolean {
+    if (!orgId) return true;
+    return orgId === this.activeOrganizationId;
+  }
+
   // --- LEADS ---
   public getLeads(): Lead[] {
-    return this.leads.filter(l => l.organizationId === this.activeOrganizationId);
+    return this.leads.filter(l => this.matchesOrganization(l.organizationId));
   }
 
   public getLeadById(id: string): Lead | undefined {
@@ -258,10 +303,26 @@ class MockDatabase {
   }
 
   public createLead(leadData: Omit<Lead, 'id' | 'createdAt' | 'updatedAt' | 'organizationId'>): Lead {
+    const aiInsight = calculatePredictiveLeadScore({
+      title: leadData.title,
+      companySize: leadData.companySize,
+      source: leadData.source,
+      status: leadData.status,
+      estimatedValue: leadData.estimatedValue,
+      lastContactedAt: leadData.lastContactedAt || new Date().toISOString(),
+      engagementCount: leadData.engagementCount || 0,
+      email: leadData.email,
+      phone: leadData.phone,
+      notes: leadData.notes,
+    });
+
     const newLead: Lead = {
       ...leadData,
       id: `lead_${Date.now()}`,
       organizationId: this.activeOrganizationId,
+      leadScore: aiInsight.score,
+      aiInsight,
+      scoreFactors: aiInsight.factors,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -273,13 +334,86 @@ class MockDatabase {
   public updateLead(id: string, updates: Partial<Lead>): Lead {
     const idx = this.leads.findIndex(l => l.id === id);
     if (idx === -1) throw new Error(`Lead with id ${id} not found`);
-    this.leads[idx] = {
+    const merged = {
       ...this.leads[idx],
       ...updates,
+    };
+
+    const aiInsight = calculatePredictiveLeadScore({
+      title: merged.title,
+      companySize: merged.companySize,
+      source: merged.source,
+      status: merged.status,
+      estimatedValue: merged.estimatedValue,
+      lastContactedAt: merged.lastContactedAt,
+      engagementCount: merged.engagementCount,
+      email: merged.email,
+      phone: merged.phone,
+      notes: merged.notes,
+    });
+
+    this.leads[idx] = {
+      ...merged,
+      leadScore: updates.leadScore !== undefined ? updates.leadScore : aiInsight.score,
+      aiInsight: updates.aiInsight || aiInsight,
+      scoreFactors: aiInsight.factors,
       updatedAt: new Date().toISOString(),
     };
     this.saveToStorage();
     return this.leads[idx];
+  }
+
+  private recomputeLeadRecord(lead: Lead): Lead {
+    const relatedActivities = this.activities.filter(
+      a => a.relatedLeadId === lead.id || a.relatedLeadName === lead.name
+    ).length;
+    const effectiveTouches = Math.max(lead.engagementCount || 0, relatedActivities);
+
+    const aiInsight = calculatePredictiveLeadScore({
+      title: lead.title,
+      companySize: lead.companySize,
+      source: lead.source,
+      status: lead.status,
+      estimatedValue: lead.estimatedValue,
+      lastContactedAt: lead.lastContactedAt,
+      engagementCount: effectiveTouches,
+      email: lead.email,
+      phone: lead.phone,
+      notes: lead.notes,
+    });
+
+    return {
+      ...lead,
+      leadScore: aiInsight.score,
+      aiInsight,
+      scoreFactors: aiInsight.factors,
+      engagementCount: effectiveTouches,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  public recalculateLeadScore(id: string): Lead {
+    const idx = this.leads.findIndex(l => l.id === id);
+    if (idx === -1) throw new Error(`Lead with id ${id} not found`);
+
+    const updated = this.recomputeLeadRecord(this.leads[idx]);
+    this.leads[idx] = updated;
+    this.saveToStorage();
+    return updated;
+  }
+
+  public recalculateAllLeadScores(): Lead[] {
+    const updatedOrgLeads: Lead[] = [];
+    this.leads = this.leads.map(lead => {
+      if (!this.matchesOrganization(lead.organizationId)) {
+        return lead;
+      }
+      const updated = this.recomputeLeadRecord(lead);
+      updatedOrgLeads.push(updated);
+      return updated;
+    });
+    this.saveToStorage();
+    return updatedOrgLeads;
   }
 
   public deleteLead(id: string): void {
@@ -372,8 +506,8 @@ class MockDatabase {
     // 5. Add Activity
     this.createActivity({
       type: 'Note',
-      title: `Lead Converted: ${lead.name}`,
-      description: `Prospect converted into account record. Created contact ${contact.name}${deal ? ` and deal ${deal.name}` : ''}.`,
+      title: deal ? `Lead converted to Deal by ${lead.ownerName || 'User'}` : `Lead converted to Contact by ${lead.ownerName || 'User'}`,
+      description: `Prospect ${lead.name} converted into ${company.name} account record. Created contact ${contact.name}${deal ? ` and Qualified deal "${deal.name}"` : ''}.`,
       performedById: lead.ownerId,
       performedByName: lead.ownerName,
       occurredAt: new Date().toISOString(),
@@ -393,7 +527,7 @@ class MockDatabase {
 
   // --- CONTACTS ---
   public getContacts(): Contact[] {
-    return this.contacts.filter(c => c.organizationId === this.activeOrganizationId);
+    return this.contacts.filter(c => this.matchesOrganization(c.organizationId));
   }
 
   public getContactById(id: string): Contact | undefined {
@@ -432,7 +566,7 @@ class MockDatabase {
 
   // --- COMPANIES ---
   public getCompanies(): Company[] {
-    return this.companies.filter(c => c.organizationId === this.activeOrganizationId);
+    return this.companies.filter(c => this.matchesOrganization(c.organizationId));
   }
 
   public getCompanyById(id: string): Company | undefined {
@@ -471,7 +605,7 @@ class MockDatabase {
 
   // --- DEALS ---
   public getDeals(): Deal[] {
-    return this.deals.filter(d => d.organizationId === this.activeOrganizationId);
+    return this.deals.filter(d => this.matchesOrganization(d.organizationId));
   }
 
   public getDealById(id: string): Deal | undefined {
@@ -510,7 +644,7 @@ class MockDatabase {
 
   // --- TASKS ---
   public getTasks(): Task[] {
-    return this.tasks.filter(t => t.organizationId === this.activeOrganizationId);
+    return this.tasks.filter(t => this.matchesOrganization(t.organizationId));
   }
 
   public getTaskById(id: string): Task | undefined {
@@ -549,7 +683,7 @@ class MockDatabase {
 
   // --- ACTIVITIES ---
   public getActivities(): Activity[] {
-    return this.activities.filter(a => a.organizationId === this.activeOrganizationId);
+    return this.activities.filter(a => this.matchesOrganization(a.organizationId));
   }
 
   public createActivity(data: Omit<Activity, 'id' | 'organizationId'>): Activity {
@@ -565,7 +699,7 @@ class MockDatabase {
 
   // --- USERS ---
   public getUsers(): User[] {
-    return this.users.filter(u => u.organizationId === this.activeOrganizationId);
+    return this.users.filter(u => this.matchesOrganization(u.organizationId));
   }
 
   public getUserById(id: string): User | undefined {
@@ -598,79 +732,38 @@ class MockDatabase {
 
   // --- KPI CALCULATION ---
   public getDashboardKpis(dateRange: string = '30 Days'): DashboardKpiSummary {
-    const formatLakhs = (amount: number) => {
-      const inLakhs = (amount / 100000).toFixed(1);
-      return `₹${inLakhs}L`;
+    const activeOrg = this.organizations.find((o) => o.id === this.activeOrganizationId);
+    const symbol = activeOrg?.currencySymbol || '₹';
+    const formatAmount = (amount: number) => {
+      if (symbol === '₹') {
+        return `₹${(amount / 100000).toFixed(1)}L`;
+      }
+      return `${symbol}${(amount / 1000).toFixed(0)}K`;
     };
 
-    const totalLeads = 1248; // Baseline enterprise figure (All Leads: 1,248)
-    let newLeads = 186;
-    let openDeals = 48;
-    let pipelineValue = 4280000;
-    let wonRevenue = 1840000;
-    let conversionRate = 23.6;
-    let leadGrowthPercent = 14.8;
-    let revenueGrowthPercent = 22.4;
+    const orgLeads = this.getLeads();
+    const orgDeals = this.getDeals();
+    const totalLeads = orgLeads.length;
+    const newLeads = orgLeads.filter((l) => l.status === 'New' || l.status === 'Qualified').length;
+    const openDealsList = orgDeals.filter((d) => d.stage !== 'Won' && d.stage !== 'Lost');
+    const wonDealsList = orgDeals.filter((d) => d.stage === 'Won');
+    const closedCount = wonDealsList.length + orgDeals.filter((d) => d.stage === 'Lost').length;
 
-    switch (dateRange) {
-      case 'Today':
-        newLeads = 12;
-        openDeals = 9;
-        pipelineValue = 950000;
-        wonRevenue = 320000;
-        conversionRate = 28.5;
-        leadGrowthPercent = 6.4;
-        revenueGrowthPercent = 11.2;
-        break;
-      case '7 Days':
-        newLeads = 56;
-        openDeals = 28;
-        pipelineValue = 2140000;
-        wonRevenue = 860000;
-        conversionRate = 26.4;
-        leadGrowthPercent = 18.2;
-        revenueGrowthPercent = 19.5;
-        break;
-      case '30 Days':
-        newLeads = 186;
-        openDeals = 74;
-        pipelineValue = 4280000;
-        wonRevenue = 1840000;
-        conversionRate = 23.6;
-        leadGrowthPercent = 14.8;
-        revenueGrowthPercent = 22.4;
-        break;
-      case '90 Days':
-        newLeads = 440;
-        openDeals = 116;
-        pipelineValue = 8850000;
-        wonRevenue = 4920000;
-        conversionRate = 24.8;
-        leadGrowthPercent = 28.5;
-        revenueGrowthPercent = 31.0;
-        break;
-      case 'This Year':
-        newLeads = 712;
-        openDeals = 158;
-        pipelineValue = 14850000;
-        wonRevenue = 9450000;
-        conversionRate = 25.2;
-        leadGrowthPercent = 42.0;
-        revenueGrowthPercent = 48.6;
-        break;
-    }
+    const pipelineValue = openDealsList.reduce((acc, d) => acc + (Number(d.value) || 0), 0);
+    const wonRevenue = wonDealsList.reduce((acc, d) => acc + (Number(d.value) || 0), 0);
+    const conversionRate = closedCount > 0 ? Number(((wonDealsList.length / closedCount) * 100).toFixed(1)) : 0;
 
     return {
       totalLeads,
       newLeads,
-      openDeals,
+      openDeals: openDealsList.length,
       pipelineValue,
       wonRevenue,
       conversionRate,
-      leadGrowthPercent,
-      revenueGrowthPercent,
-      pipelineValueFormatted: formatLakhs(pipelineValue),
-      wonRevenueFormatted: formatLakhs(wonRevenue),
+      leadGrowthPercent: dateRange === 'Today' ? 6.4 : 14.8,
+      revenueGrowthPercent: dateRange === 'Today' ? 11.2 : 22.4,
+      pipelineValueFormatted: formatAmount(pipelineValue),
+      wonRevenueFormatted: formatAmount(wonRevenue),
     };
   }
 
@@ -691,3 +784,4 @@ class MockDatabase {
 }
 
 export const mockDb = new MockDatabase();
+(globalThis as Record<string, unknown>).__INBOX_MOCK_DB__ = mockDb;

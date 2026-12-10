@@ -18,7 +18,7 @@ export const DemoGuideModal: React.FC<DemoGuideModalProps> = ({ isOpen, onClose 
       num: '1',
       title: t('guide.step1_title', 'Multi-Tenant Workspace & RBAC'),
       icon: Building2,
-      desc: t('guide.step1_desc', 'Use the top-right switcher to switch between organizations (Nexus Corp, Apex, Starlight) or toggle roles (Super Admin, Manager, Sales, Viewer) to demo strict permission boundaries.'),
+      desc: t('guide.step1_desc', 'Use the top-right switcher to switch between organizations (Inbox Infotech, Apex, Starlight) or toggle roles (Super Admin, Manager, Sales, Viewer) to demo strict permission boundaries.'),
       actionRoute: '/settings',
       actionText: t('guide.step1_action', 'View Tenant Settings'),
     },
@@ -121,7 +121,7 @@ export const DemoGuideModal: React.FC<DemoGuideModalProps> = ({ isOpen, onClose 
         <div className="pt-4 flex items-center justify-between border-t border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-            <span>Architecture: Ready for Node/Express + MongoDB + Gemini API</span>
+            <span>Architecture: Ready for Node/Express + PostgreSQL + Groq AI</span>
           </div>
           <button
             type="button"

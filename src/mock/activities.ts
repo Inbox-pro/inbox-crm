@@ -3,7 +3,7 @@ import { Activity, ActivityType } from '../types';
 const INITIAL_ACTIVITIES: Activity[] = [
   {
     id: 'act_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Meeting',
     title: 'Executive Architecture Review with CIO Rajesh Kulkarni',
     description: 'Conducted 45-minute virtual architecture deep dive. Discussed SAML/SSO integration, multi-tenant data residency, and 450 user migration timetable.',
@@ -23,7 +23,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Call',
     title: 'Technical Discovery Call with OmniRetail Commerce Team',
     description: 'Covered real-time POS transaction volume, offline catalog synchronization, and inventory stock webhooks.',
@@ -41,7 +41,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Email',
     title: 'Shared HIPAA & ISO 27001 Compliance Package',
     description: 'Emailed detailed data encryption, backup recovery SLA, and SOC 2 Type II audit summary to Dr. Shalini Aggarwal.',
@@ -60,7 +60,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Demo',
     title: 'Custom Industrial Automation Telemetry Demo',
     description: 'Demonstrated live ingestion of machine sensor data via REST endpoints and customizable Kanban alert triggers.',
@@ -78,7 +78,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Note',
     title: 'Customer Onboarding Kickoff Recorded',
     description: 'Contract signed for ₹18.4L. Enterprise deployment scheduled with 3 milestones over 6 weeks.',
@@ -95,7 +95,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Follow-up',
     title: 'Checked in on MICE Banquet Proposal Status',
     description: 'Contacted Antonio Fernandes regarding board review of multi-property CRM package.',
@@ -113,7 +113,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Call',
     title: 'Commercial Leasing Workflow Discussion',
     description: 'Discussed lead capture directly from commercial real estate portals and automatic agent assignment rules.',
@@ -131,7 +131,7 @@ const INITIAL_ACTIVITIES: Activity[] = [
   },
   {
     id: 'act_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     type: 'Meeting',
     title: 'Legal Discovery & Retention Policy Consultation',
     description: 'Reviewed client compliance stipulations with Senior Partner Meenakshi Nanda.',
@@ -179,7 +179,7 @@ function generateRemainingActivities(): Activity[] {
 
     activities.push({
       id: `act_${i}`,
-      organizationId: 'org_nexus_01',
+      organizationId: 'org_inbox_01',
       type: tmpl.type,
       title: `${tmpl.title} (${i})`,
       description: `${tmpl.desc} Logged for tracking history across client lifecycle.`,

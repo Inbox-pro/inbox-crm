@@ -22,6 +22,7 @@ export type Permission =
   | 'tasks.update'
   | 'tasks.delete'
   | 'reports.read'
+  | 'reports.export'
   | 'users.manage'
   | 'settings.manage';
 
@@ -59,11 +60,22 @@ export type LeadSource =
   | 'Advertisement'
   | 'Cold Call'
   | 'Email'
+  | 'Event'
   | 'Other';
+
+export interface LeadScoreBreakdownItem {
+  category: string;
+  label: string;
+  points: number;
+  maxPoints: number;
+  isPositive: boolean;
+}
 
 export interface AiLeadScoreInsight {
   score: number;
   factors: string[];
+  riskFactors?: string[];
+  breakdown?: LeadScoreBreakdownItem[];
   recommendedAction: string;
   lastEvaluatedAt: string;
   intentLevel: 'High' | 'Medium' | 'Low';
@@ -82,6 +94,8 @@ export interface Lead {
   aiInsight?: AiLeadScoreInsight;
   scoreFactors?: string[];
   lastContactedAt?: string;
+  companySize?: string;
+  engagementCount?: number;
   ownerId: string;
   ownerName: string;
   estimatedValue: number;
@@ -110,6 +124,7 @@ export interface Contact {
   status: 'Active' | 'Inactive' | 'Prospect';
   location?: string;
   linkedin?: string;
+  twitter?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -152,6 +167,8 @@ export interface Deal {
   expectedCloseDate: string;
   pipelineId?: string;
   lostReason?: string;
+  actualCloseDate?: string;
+  stageUpdatedAt?: string;
   notes?: string;
   createdAt: string;
   updatedAt: string;
@@ -166,10 +183,15 @@ export interface Task {
   title: string;
   description: string;
   dueDate: string;
+  dueTime?: string;
   priority: TaskPriority;
   status: TaskStatus;
+  completedAt?: string;
   assignedToId: string;
   assignedToName: string;
+  relatedEntityId?: string;
+  relatedEntityType?: 'Lead' | 'Deal' | 'Contact' | 'Company';
+  relatedEntityName?: string;
   relatedLeadId?: string;
   relatedLeadName?: string;
   relatedContactId?: string;
@@ -193,6 +215,9 @@ export interface Activity {
   performedById: string;
   performedByName: string;
   occurredAt: string;
+  relatedEntityId?: string;
+  relatedEntityType?: 'Lead' | 'Deal' | 'Contact' | 'Company';
+  relatedEntityName?: string;
   relatedLeadId?: string;
   relatedLeadName?: string;
   relatedContactId?: string;
@@ -203,6 +228,8 @@ export interface Activity {
   relatedDealName?: string;
   durationMinutes?: number;
   outcome?: string;
+  attendees?: string;
+  followUpDate?: string;
 }
 
 export interface PipelineStageConfig {
@@ -236,14 +263,78 @@ export interface DashboardKpiSummary {
   wonRevenueFormatted: string;
 }
 
+export interface AiAttachmentMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: 'image' | 'document';
+  previewUrl?: string;
+}
+
+export interface AiExtractedLeadRecord {
+  name: string;
+  email?: string;
+  phone?: string;
+  companyName?: string;
+  title?: string;
+  source?: string;
+  estimatedValue?: number;
+  notes?: string;
+}
+
+export interface AiExtractedCrmData {
+  documentType?: string;
+  summary?: string;
+  confidence?: 'High' | 'Medium' | 'Low';
+  lead?: AiExtractedLeadRecord;
+  contact?: {
+    name: string;
+    email?: string;
+    phone?: string;
+    companyName?: string;
+    title?: string;
+  };
+  deal?: {
+    name: string;
+    companyName?: string;
+    value?: number;
+    stage?: 'New' | 'Qualified' | 'Proposal' | 'Negotiation' | 'Won' | 'Lost';
+    expectedCloseDate?: string;
+    contactName?: string;
+    notes?: string;
+  };
+  task?: {
+    title: string;
+    priority?: 'Low' | 'Medium' | 'High' | 'Urgent';
+    dueDate?: string;
+    description?: string;
+  };
+  leadsBatch?: AiExtractedLeadRecord[];
+}
+
+export interface AiExtractedExecutedState {
+  lead?: { id: string; label: string };
+  batch?: { count: number };
+  contact?: { id: string; label: string };
+  deal?: { id: string; label: string };
+  task?: { id: string; label: string };
+}
+
 export interface AiChatMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  provider?: string;
+  isError?: boolean;
+  retryPrompt?: string;
   suggestedActions?: string[];
+  attachments?: AiAttachmentMeta[];
+  extractedData?: AiExtractedCrmData;
+  executedRecords?: AiExtractedExecutedState;
+  autoActions?: Array<'lead' | 'contact' | 'deal' | 'task' | 'all'>;
   cards?: {
-    type: 'deal' | 'lead' | 'company' | 'stats';
+    type: 'deal' | 'lead' | 'company' | 'contact' | 'task' | 'stats';
     title: string;
     subtitle?: string;
     value?: string;

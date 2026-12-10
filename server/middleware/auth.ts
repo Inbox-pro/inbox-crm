@@ -1,9 +1,32 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from '../config';
+import { config, resolveEffectiveRole } from '../config';
 import { usersDb, SafeUser, Role } from '../db/usersDb';
-import { User } from '../models/User';
-import { isDbConnected } from '../db/connection';
+import { getDb, isDbConnected, safeUserSelect } from '../db/connection';
+import { performanceCache } from '../utils/performanceCache';
+
+const BUILTIN_TENANT_IDS = new Set([
+  'org_inbox_01',
+  'org_apex_02',
+  'org_starlight_03',
+]);
+
+function mapLeanSafeUser(raw: any): SafeUser {
+  const now = new Date().toISOString();
+  return {
+    id: raw.id,
+    organizationId: raw.organizationId,
+    name: raw.name,
+    email: raw.email,
+    role: raw.role,
+    department: raw.department,
+    phone: raw.phone,
+    avatarUrl: raw.avatarUrl,
+    status: raw.status,
+    createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : now,
+    updatedAt: raw.updatedAt ? new Date(raw.updatedAt).toISOString() : now,
+  };
+}
 
 export interface AuthenticatedRequest extends Request {
   user?: SafeUser;
@@ -41,12 +64,17 @@ export async function authenticateToken(
       organizationId: string;
     };
 
-    let safeUser: SafeUser | null = null;
+    const userCacheKey = `auth:user:id:${decoded.id}`;
+    let safeUser: SafeUser | null = performanceCache.get<SafeUser>(userCacheKey) || null;
 
-    if (isDbConnected()) {
-      const dbUser = await User.findOne({ id: decoded.id });
+    if (!safeUser && isDbConnected()) {
+      const dbUser = await getDb().user.findUnique({
+        where: { id: decoded.id },
+        select: safeUserSelect,
+      });
       if (dbUser && dbUser.status === 'Active') {
-        safeUser = (typeof (dbUser as any).toSafeUser === 'function' ? (dbUser as any).toSafeUser() : dbUser.toJSON()) as SafeUser;
+        safeUser = mapLeanSafeUser(dbUser);
+        performanceCache.set(userCacheKey, safeUser, 60_000);
       }
     }
 
@@ -54,6 +82,7 @@ export async function authenticateToken(
       const userRecord = usersDb.findById(decoded.id);
       if (userRecord && userRecord.status === 'Active') {
         safeUser = usersDb.toSafeUser(userRecord);
+        performanceCache.set(userCacheKey, safeUser, 60_000);
       }
     }
 
@@ -63,6 +92,38 @@ export async function authenticateToken(
         message: 'Invalid session: User account is inactive or not found.',
       });
       return;
+    }
+
+    safeUser = {
+      ...safeUser,
+      role: resolveEffectiveRole(safeUser.email, safeUser.role),
+    };
+
+    const requestedOrgHeader = req.headers['x-organization-id'];
+    const requestedOrgId =
+      typeof requestedOrgHeader === 'string' && requestedOrgHeader.trim()
+        ? requestedOrgHeader.trim()
+        : undefined;
+
+    if (requestedOrgId && requestedOrgId !== safeUser.organizationId && safeUser.role === 'Super Admin') {
+      let allowed = BUILTIN_TENANT_IDS.has(requestedOrgId);
+      if (!allowed && isDbConnected()) {
+        const orgCacheKey = `auth:org:exists:${requestedOrgId}`;
+        const cachedExists = performanceCache.get<boolean>(orgCacheKey);
+        if (cachedExists !== undefined) {
+          allowed = cachedExists;
+        } else {
+          const orgRow = await getDb().organization.findUnique({
+            where: { id: requestedOrgId },
+            select: { id: true },
+          });
+          allowed = Boolean(orgRow);
+          performanceCache.set(orgCacheKey, allowed, 120_000);
+        }
+      }
+      if (allowed) {
+        safeUser = { ...safeUser, organizationId: requestedOrgId };
+      }
     }
 
     req.user = safeUser;
@@ -103,6 +164,36 @@ export function requireRole(...allowedRoles: Role[]) {
     }
 
     next();
+  };
+}
+
+/**
+ * Enforce strict RBAC per HTTP method across CRM entity routers.
+ * GET/HEAD/OPTIONS remain readable to all authenticated roles;
+ * POST uses createRoles, PUT/PATCH use updateRoles (default Admin/Super Admin only), and DELETE uses deleteRoles.
+ */
+export function enforceMethodRbac(options: {
+  createRoles?: Role[];
+  updateRoles?: Role[];
+  deleteRoles?: Role[];
+} = {}) {
+  const createRoles: Role[] = options.createRoles ?? ['Super Admin', 'Admin', 'Manager', 'Sales'];
+  const updateRoles: Role[] = options.updateRoles ?? ['Super Admin', 'Admin'];
+  const deleteRoles: Role[] = options.deleteRoles ?? ['Super Admin', 'Admin'];
+
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      next();
+      return;
+    }
+    const allowed =
+      method === 'DELETE'
+        ? deleteRoles
+        : method === 'POST'
+        ? createRoles
+        : updateRoles;
+    requireRole(...allowed)(req, res, next);
   };
 }
 

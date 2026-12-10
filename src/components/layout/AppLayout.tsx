@@ -1,46 +1,157 @@
-import React, { useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopNav } from './TopNav';
+import { FloatingAiChatbot } from '../ai/FloatingAiChatbot';
 import { Modal } from '../common/Modal';
+import { QuickLeadModal, QuickLeadFormValues } from '../leads/QuickLeadModal';
+import { DealFormModal, DealFormValues } from '../deals/DealFormModal';
+import { TaskFormModal, TaskFormValues } from '../tasks/TaskFormModal';
+import {
+  LogTouchpointModal,
+  TouchpointFormValues,
+} from '../activities/LogTouchpointModal';
 import { leadsService } from '../../services/leadsService';
 import { dealsService } from '../../services/dealsService';
 import { tasksService } from '../../services/tasksService';
 import { activitiesService } from '../../services/activitiesService';
+import { companiesService } from '../../services/companiesService';
+import { contactsService } from '../../services/contactsService';
+import { useTeamUsers } from '../../hooks/useTeamUsers';
 import { useToast } from '../../context/ToastContext';
-import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
+import { calculatePredictiveLeadScore } from '../../utils/leadScoring';
+import { Company, Contact, Deal, Lead } from '../../types';
+
+const QUICK_NAV_SHORTCUTS: Array<{ key: string; label: string; to: string }> = [
+  { key: '1', label: 'Dashboard', to: '/dashboard' },
+  { key: '2', label: 'Leads', to: '/leads' },
+  { key: '3', label: 'Contacts', to: '/contacts' },
+  { key: '4', label: 'Companies', to: '/companies' },
+  { key: '5', label: 'Deals & Pipeline', to: '/deals' },
+  { key: '6', label: 'Tasks', to: '/tasks' },
+  { key: '7', label: 'Activities', to: '/activities' },
+  { key: '8', label: 'Reports', to: '/reports' },
+  { key: '9', label: 'Inbox AI Assistant', to: '/ai-assistant' },
+  { key: '0', label: 'Settings', to: '/settings' },
+];
 
 export const AppLayout: React.FC = () => {
-  const { t, tSource, tStage, tPriority, tActivityType } = useLanguage();
+  const { currentUser, currentOrg, hasPermission } = useAuth();
+  const teamUsers = useTeamUsers();
   const [collapsed, setCollapsed] = useState(false);
-  const [quickActionType, setQuickActionType] = useState<'lead' | 'deal' | 'task' | 'activity' | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [quickActionType, setQuickActionType] = useState<
+    'lead' | 'deal' | 'task' | 'activity' | null
+  >(null);
 
-  // Form states for quick actions
-  const [leadForm, setLeadForm] = useState({ name: '', companyName: '', email: '', phone: '', source: 'Website' as const, value: 500000 });
-  const [dealForm, setDealForm] = useState({ name: '', companyName: '', value: 800000, stage: 'Qualified' as const, closeDate: '2025-05-30' });
-  const [taskForm, setTaskForm] = useState({ title: '', dueDate: '2025-04-20', priority: 'High' as const, companyName: '' });
-  const [activityForm, setActivityForm] = useState({ title: '', type: 'Call' as const, description: '', companyName: '' });
+  const [quickRefs, setQuickRefs] = useState<{
+    loaded: boolean;
+    leads: Lead[];
+    contacts: Contact[];
+    companies: Company[];
+    deals: Deal[];
+  }>({ loaded: false, leads: [], contacts: [], companies: [], deals: [] });
+
+  const canManageSettings = hasPermission('settings.manage');
+  const canCreateLead = hasPermission('leads.create');
+  const visibleShortcuts = QUICK_NAV_SHORTCUTS.filter(
+    (s) => s.to !== '/settings' || canManageSettings
+  );
 
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const handleCreateLead = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  // Reset cached entity lookups when active tenant workspace switches
+  useEffect(() => {
+    setQuickRefs({ loaded: false, leads: [], contacts: [], companies: [], deals: [] });
+  }, [currentOrg?.id]);
+
+  // Lazy-load CRM entity references only when a relational quick modal opens
+  useEffect(() => {
+    if (!quickActionType || quickActionType === 'lead' || quickRefs.loaded) return;
+    let active = true;
+    Promise.all([
+      leadsService.getLeads({ pageSize: 50 }).catch(() => ({ data: [] as Lead[] })),
+      contactsService.getContacts({ pageSize: 50 }).catch(() => ({ data: [] as Contact[] })),
+      companiesService.getCompanies({ pageSize: 50 }).catch(() => ({ data: [] as Company[] })),
+      dealsService.getDeals({}).catch(() => ({ data: [] as Deal[] })),
+    ]).then(([l, c, co, d]) => {
+      if (!active) return;
+      setQuickRefs({
+        loaded: true,
+        leads: l.data || [],
+        contacts: c.data || [],
+        companies: co.data || [],
+        deals: d.data || [],
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [quickActionType, quickRefs.loaded]);
+
+  useEffect(() => {
+    const handleGlobalShortcuts = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const match = visibleShortcuts.find((s) => s.key === e.key);
+        if (match) {
+          e.preventDefault();
+          navigate(match.to);
+          return;
+        }
+        if (e.key.toLowerCase() === 'n' && canCreateLead) {
+          e.preventDefault();
+          setQuickActionType('lead');
+          return;
+        }
+      }
+
+      if (!isInput && e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalShortcuts);
+    return () => window.removeEventListener('keydown', handleGlobalShortcuts);
+  }, [navigate, canManageSettings, canCreateLead]);
+
+  const handleCreateLead = async (values: QuickLeadFormValues) => {
     try {
-      await leadsService.createLead({
-        name: leadForm.name,
-        companyName: leadForm.companyName,
-        email: leadForm.email,
-        phone: leadForm.phone || '+91 98765 43210',
-        source: leadForm.source,
+      const insight = calculatePredictiveLeadScore({
+        title: values.title,
+        companySize: values.companySize,
+        source: values.source,
         status: 'New',
-        leadScore: 78,
-        estimatedValue: Number(leadForm.value),
-        ownerId: 'usr_3',
-        ownerName: 'Vikramaditya Rao',
+        estimatedValue: values.estimatedValue,
+        email: values.email,
+        phone: values.phone,
+        notes: values.notes,
         lastContactedAt: new Date().toISOString(),
       });
-      showToast(`Lead for ${leadForm.name} created!`);
+
+      await leadsService.createLead({
+        ...values,
+        status: 'New',
+        leadScore: insight.score,
+        lastContactedAt: new Date().toISOString(),
+      });
+      showToast(`Lead for ${values.name} created!`);
       setQuickActionType(null);
       navigate('/leads');
     } catch {
@@ -48,22 +159,10 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  const handleCreateDeal = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateDeal = async (values: DealFormValues) => {
     try {
-      await dealsService.createDeal({
-        name: dealForm.name,
-        companyName: dealForm.companyName,
-        companyId: 'comp_1',
-        contactName: 'Executive Contact',
-        value: Number(dealForm.value),
-        stage: dealForm.stage,
-        probability: 40,
-        ownerId: 'usr_3',
-        ownerName: 'Vikramaditya Rao',
-        expectedCloseDate: dealForm.closeDate,
-      });
-      showToast(`Deal ${dealForm.name} added to pipeline!`);
+      await dealsService.createDeal(values);
+      showToast(`Deal ${values.name} added to pipeline!`);
       setQuickActionType(null);
       navigate('/deals');
     } catch {
@@ -71,18 +170,11 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateTask = async (values: TaskFormValues) => {
     try {
       await tasksService.createTask({
-        title: taskForm.title,
-        dueDate: taskForm.dueDate,
-        priority: taskForm.priority,
+        ...values,
         status: 'Pending',
-        assignedToId: 'usr_3',
-        assignedToName: 'Vikramaditya Rao',
-        relatedCompanyName: taskForm.companyName || 'Enterprise Account',
-        description: 'Created via quick action button.',
       });
       showToast('New task scheduled!');
       setQuickActionType(null);
@@ -92,17 +184,22 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  const handleCreateActivity = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateActivity = async (values: TouchpointFormValues) => {
     try {
       await activitiesService.createActivity({
-        title: activityForm.title,
-        type: activityForm.type,
-        description: activityForm.description || 'Logged via quick actions.',
-        performedById: 'usr_3',
-        performedByName: 'Vikramaditya Rao',
+        title: values.title,
+        type: values.type,
+        description: values.description || 'Logged via quick actions.',
+        performedById: values.performedById,
+        performedByName: values.performedByName,
         occurredAt: new Date().toISOString(),
-        relatedCompanyName: activityForm.companyName || 'Enterprise Account',
+        durationMinutes: values.durationMinutes,
+        outcome: values.outcome,
+        attendees: values.attendees,
+        followUpDate: values.followUpDate,
+        relatedEntityId: values.entityId,
+        relatedEntityType: values.entityType,
+        relatedEntityName: values.entityName,
       });
       showToast('Activity logged successfully!');
       setQuickActionType(null);
@@ -113,348 +210,137 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans">
-      {/* Sidebar */}
-      <Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+    <div className="min-h-dvh w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans safe-bottom">
+      {/* Keyboard Skip Navigation Link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:px-4 focus:py-2 focus:bg-blue-600 focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      {/* Sidebar (Desktop Fixed + Mobile Slide-over Drawer) */}
+      <Sidebar
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+        mobileOpen={mobileOpen}
+        setMobileOpen={setMobileOpen}
+      />
 
       {/* Top Navigation */}
       <TopNav
         collapsed={collapsed}
+        mobileOpen={mobileOpen}
+        onToggleMobileSidebar={() => setMobileOpen(!mobileOpen)}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onQuickAction={(type) => setQuickActionType(type)}
       />
 
       {/* Main Content Area */}
       <main
         id="main-content"
-        className={`flex-1 transition-all duration-300 pt-16 ${
-          collapsed ? 'ml-18' : 'ml-64'
+        tabIndex={-1}
+        className={`flex-1 min-w-0 max-w-full overflow-x-hidden transition-[margin] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] pt-16 ml-0 focus:outline-none ${
+          collapsed ? 'md:ml-18' : 'md:ml-64'
         }`}
       >
-        <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
-          <Outlet />
+        <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full min-w-0">
+          <div key={currentOrg?.id || 'org_inbox_01'} className="min-w-0 w-full">
+            <Outlet />
+          </div>
         </div>
       </main>
 
-      {/* Quick Add Lead Modal */}
-      <Modal
+      <FloatingAiChatbot />
+
+      <QuickLeadModal
         isOpen={quickActionType === 'lead'}
+        currentUser={currentUser}
         onClose={() => setQuickActionType(null)}
-        title={t('modal.create_lead_title', 'Create New Lead')}
-        subtitle={t('modal.create_lead_subtitle', 'Add an inbound prospect to your CRM database with AI scoring.')}
-      >
-        <form onSubmit={handleCreateLead} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.full_name', 'Full Name')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Anand Mahindra"
-              value={leadForm.name}
-              onChange={e => setLeadForm({ ...leadForm, name: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.company', 'Company / Organization')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Apex Industrial Dynamics"
-              value={leadForm.companyName}
-              onChange={e => setLeadForm({ ...leadForm, companyName: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.email', 'Email')} *</label>
-              <input
-                type="email"
-                required
-                placeholder="name@company.com"
-                value={leadForm.email}
-                onChange={e => setLeadForm({ ...leadForm, email: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.phone', 'Phone')}</label>
-              <input
-                type="text"
-                placeholder="+91 98765 43210"
-                value={leadForm.phone}
-                onChange={e => setLeadForm({ ...leadForm, phone: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.est_value', 'Estimated Value')}</label>
-              <input
-                type="number"
-                value={leadForm.value}
-                onChange={e => setLeadForm({ ...leadForm, value: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.acq_source', 'Acquisition Source')}</label>
-              <select
-                value={leadForm.source}
-                onChange={e => setLeadForm({ ...leadForm, source: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              >
-                <option value="Website">{tSource('Website')}</option>
-                <option value="Referral">{tSource('Referral')}</option>
-                <option value="LinkedIn">{tSource('LinkedIn')}</option>
-                <option value="Advertisement">{tSource('Advertisement')}</option>
-                <option value="Cold Call">{tSource('Cold Call')}</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-3">
-            <button
-              type="button"
-              onClick={() => setQuickActionType(null)}
-              className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
-            >
-              {t('modal.save_lead', 'Save Lead')}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateLead}
+      />
 
-      {/* Quick Add Deal Modal */}
-      <Modal
+      <DealFormModal
         isOpen={quickActionType === 'deal'}
+        mode="create"
+        companies={quickRefs.companies}
+        contacts={quickRefs.contacts}
+        owners={teamUsers}
+        defaultOwner={currentUser}
         onClose={() => setQuickActionType(null)}
-        title={t('modal.create_deal_title', 'Create New Sales Opportunity')}
-        subtitle={t('modal.create_deal_subtitle', 'Add a deal directly to the sales pipeline Kanban board.')}
-      >
-        <form onSubmit={handleCreateDeal} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.deal_title', 'Deal Title')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Cloud Security Suite Expansion"
-              value={dealForm.name}
-              onChange={e => setDealForm({ ...dealForm, name: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.account_company', 'Account / Company')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. ABC Technologies"
-              value={dealForm.companyName}
-              onChange={e => setDealForm({ ...dealForm, companyName: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.deal_value', 'Deal Value')}</label>
-              <input
-                type="number"
-                value={dealForm.value}
-                onChange={e => setDealForm({ ...dealForm, value: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.initial_stage', 'Initial Stage')}</label>
-              <select
-                value={dealForm.stage}
-                onChange={e => setDealForm({ ...dealForm, stage: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              >
-                <option value="New">{tStage('New')}</option>
-                <option value="Qualified">{tStage('Qualified')}</option>
-                <option value="Proposal">{tStage('Proposal')}</option>
-                <option value="Negotiation">{tStage('Negotiation')}</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.target_close_date', 'Target Close Date')}</label>
-            <input
-              type="date"
-              value={dealForm.closeDate}
-              onChange={e => setDealForm({ ...dealForm, closeDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-3">
-            <button
-              type="button"
-              onClick={() => setQuickActionType(null)}
-              className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
-            >
-              {t('modal.create_deal', 'Create Deal')}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateDeal}
+      />
 
-      {/* Quick Add Task Modal */}
-      <Modal
+      <TaskFormModal
         isOpen={quickActionType === 'task'}
+        mode="create"
+        leads={quickRefs.leads}
+        contacts={quickRefs.contacts}
+        companies={quickRefs.companies}
+        deals={quickRefs.deals}
+        owners={teamUsers}
+        defaultOwner={currentUser}
         onClose={() => setQuickActionType(null)}
-        title={t('modal.schedule_task_title', 'Schedule New Task')}
-        subtitle={t('modal.schedule_task_subtitle', 'Assign an action item to keep deal momentum high.')}
-      >
-        <form onSubmit={handleCreateTask} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.task_title', 'Task Title')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Send technical architecture deck"
-              value={taskForm.title}
-              onChange={e => setTaskForm({ ...taskForm, title: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.related_account', 'Related Account / Company')}</label>
-            <input
-              type="text"
-              placeholder="e.g. OmniRetail Labs"
-              value={taskForm.companyName}
-              onChange={e => setTaskForm({ ...taskForm, companyName: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.due_date', 'Due Date')}</label>
-              <input
-                type="date"
-                value={taskForm.dueDate}
-                onChange={e => setTaskForm({ ...taskForm, dueDate: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('common.priority', 'Priority')}</label>
-              <select
-                value={taskForm.priority}
-                onChange={e => setTaskForm({ ...taskForm, priority: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              >
-                <option value="Low">{tPriority('Low')}</option>
-                <option value="Medium">{tPriority('Medium')}</option>
-                <option value="High">{tPriority('High')}</option>
-                <option value="Urgent">{tPriority('Urgent')}</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-3">
-            <button
-              type="button"
-              onClick={() => setQuickActionType(null)}
-              className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
-            >
-              {t('modal.save_task', 'Save Task')}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateTask}
+      />
 
-      {/* Quick Add Activity Modal */}
-      <Modal
+      <LogTouchpointModal
         isOpen={quickActionType === 'activity'}
+        leads={quickRefs.leads}
+        contacts={quickRefs.contacts}
+        companies={quickRefs.companies}
+        deals={quickRefs.deals}
+        currentUser={currentUser}
         onClose={() => setQuickActionType(null)}
-        title={t('modal.log_activity_title', 'Log Customer Activity')}
-        subtitle={t('modal.log_activity_subtitle', 'Record touchpoints across email, phone, or meetings.')}
+        onSubmit={handleCreateActivity}
+      />
+
+      {/* Keyboard Shortcuts Cheat-Sheet Modal */}
+      <Modal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+        title="Keyboard Quick-Access Shortcuts"
+        subtitle="Navigate between CRM modules and create records without leaving your keyboard."
       >
-        <form onSubmit={handleCreateActivity} className="space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.activity_type', 'Activity Type')}</label>
-              <select
-                value={activityForm.type}
-                onChange={e => setActivityForm({ ...activityForm, type: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <span className="font-medium text-slate-700 dark:text-slate-200">Global Cross-CRM Search</span>
+              <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">Ctrl/⌘+K or /</kbd>
+            </div>
+            {canCreateLead && (
+              <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-200">Quick Add Lead</span>
+                <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">Alt+N</kbd>
+              </div>
+            )}
+            {visibleShortcuts.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setIsShortcutsOpen(false);
+                  navigate(item.to);
+                }}
+                className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/30 border border-slate-200 dark:border-slate-700 text-left transition-colors"
               >
-                <option value="Call">{tActivityType('Call')}</option>
-                <option value="Email">{tActivityType('Email')}</option>
-                <option value="Meeting">{tActivityType('Meeting')}</option>
-                <option value="Demo">{tActivityType('Demo')}</option>
-                <option value="Note">{tActivityType('Note')}</option>
-                <option value="Follow-up">{tActivityType('Follow-up')}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.related_account', 'Related Account')}</label>
-              <input
-                type="text"
-                placeholder="e.g. Quantum Health"
-                value={activityForm.companyName}
-                onChange={e => setActivityForm({ ...activityForm, companyName: e.target.value })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
+                <span className="font-medium text-slate-700 dark:text-slate-200">{item.label}</span>
+                <kbd className="px-2 py-0.5 font-mono text-[11px] rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">
+                  Alt+{item.key}
+                </kbd>
+              </button>
+            ))}
           </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.subject', 'Subject / Title')} *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Pricing renegotiation call"
-              value={activityForm.title}
-              onChange={e => setActivityForm({ ...activityForm, title: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.discussion_notes', 'Discussion Notes')}</label>
-            <textarea
-              rows={3}
-              placeholder="Summary of customer requirements, milestones, or objections..."
-              value={activityForm.description}
-              onChange={e => setActivityForm({ ...activityForm, description: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-3">
+          <div className="flex justify-end pt-1">
             <button
               type="button"
-              onClick={() => setQuickActionType(null)}
-              className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
+              onClick={() => setIsShortcutsOpen(false)}
               className="px-4 py-2 font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
             >
-              {t('modal.record_activity', 'Record Activity')}
+              Done
             </button>
           </div>
-        </form>
+        </div>
       </Modal>
     </div>
   );

@@ -3,7 +3,7 @@ import { Deal, DealStage } from '../types';
 export const MOCK_DEALS: Deal[] = [
   {
     id: 'deal_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'CRM Implementation',
     companyId: 'comp_1',
     companyName: 'ABC Technologies',
@@ -21,7 +21,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Omnichannel POS Sync Platform',
     companyId: 'comp_10',
     companyName: 'OmniRetail Omnichannel Labs',
@@ -39,7 +39,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Clinical Data Stream Integration',
     companyId: 'comp_4',
     companyName: 'Quantum Health Systems',
@@ -57,7 +57,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Smart Factory Sensor Telemetry',
     companyId: 'comp_6',
     companyName: 'Stellar Precision Robotics',
@@ -75,7 +75,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Warehouse Logistics Routing Engine',
     companyId: 'comp_2',
     companyName: 'Vertex Logistics Global',
@@ -93,7 +93,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Commercial Solar Asset Monitoring',
     companyId: 'comp_3',
     companyName: 'Helios Clean Energy',
@@ -111,7 +111,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'High-Net-Worth Client Portfolio Portal',
     companyId: 'comp_8',
     companyName: 'Zenith Financial Advisory',
@@ -129,7 +129,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Merchant Settlement Risk Monitor',
     companyId: 'comp_5',
     companyName: 'NexaPay Solutions',
@@ -147,7 +147,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_9',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Oncology Trial Documentation Suite',
     companyId: 'comp_9',
     companyName: 'PulseBio Therapeutics',
@@ -165,7 +165,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_10',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'SOC Multi-Tenant Incident Dispatcher',
     companyId: 'comp_11',
     companyName: 'Cobalt Cyber Defense',
@@ -183,7 +183,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_11',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Cold-Chain Container IoT Telemetry',
     companyId: 'comp_14',
     companyName: 'BlueWave Maritime Fleet',
@@ -201,7 +201,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_12',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Heavy Centrifugal Pump ERP Connector',
     companyId: 'comp_15',
     companyName: 'Vanguard Industrial Pumps',
@@ -219,7 +219,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_13',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Commercial Tech Park Lease Automation',
     companyId: 'comp_13',
     companyName: 'Skyline Urban Infra',
@@ -237,7 +237,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_14',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Multi-Resort MICE Banquet CRM',
     companyId: 'comp_17',
     companyName: 'Crestview Hospitality Group',
@@ -255,7 +255,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_15',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Battery Management IC Pipeline Manager',
     companyId: 'comp_18',
     companyName: 'Kore Semiconductor Labs',
@@ -273,7 +273,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_16',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Group Health Corporate Renewal Engine',
     companyId: 'comp_21',
     companyName: 'Optima Insurance Brokers',
@@ -291,7 +291,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_17',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Enterprise Upskilling Academy SaaS',
     companyId: 'comp_23',
     companyName: 'Edify Learning EdTech',
@@ -309,7 +309,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_18',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Heavy Forgings Railway Supply Tracker',
     companyId: 'comp_24',
     companyName: 'Titan Forge Steel Products',
@@ -327,7 +327,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_19',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Genomics Lab Test Inquiry Routing',
     companyId: 'comp_25',
     companyName: 'Apex Diagnostic Labs',
@@ -345,7 +345,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_20',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'USFDA Dossier Management System',
     companyId: 'comp_26',
     companyName: 'Solace Pharma Formulations',
@@ -363,7 +363,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_21',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Defense Fasteners Aerospace Contract',
     companyId: 'comp_27',
     companyName: 'Hyperion Aerospace Components',
@@ -381,7 +381,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_22',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Hypermarket Supply Vendor Portal',
     companyId: 'comp_28',
     companyName: 'Sterling Retail Hypermarkets',
@@ -399,7 +399,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_23',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'EV Battery Pack Quality Audit CRM',
     companyId: 'comp_29',
     companyName: 'Lumina Energy Storage',
@@ -417,7 +417,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_24',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Global Discrete ERP Rollout Pipeline',
     companyId: 'comp_30',
     companyName: 'Falcon Infotech Solutions',
@@ -435,7 +435,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_25',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Legal Case Billing & Client Comms',
     companyId: 'comp_19',
     companyName: 'Acuity Legal Advocates',
@@ -454,7 +454,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_26',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Organic Supermarket Gulf Export CRM',
     companyId: 'comp_12',
     companyName: 'Terraform Agro Farms',
@@ -473,7 +473,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_27',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Digital Influencer Campaign Pipeline',
     companyId: 'comp_16',
     companyName: 'Prism Media Works',
@@ -491,7 +491,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_28',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Last-Mile Delivery Dispatch CRM',
     companyId: 'comp_20',
     companyName: 'SwiftDeliver Express',
@@ -509,7 +509,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_29',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Biodegradable Packaging Orders CRM',
     companyId: 'comp_22',
     companyName: 'GreenLeaf Packaging Tech',
@@ -527,7 +527,7 @@ export const MOCK_DEALS: Deal[] = [
   },
   {
     id: 'deal_30',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Cross-Border B2B Cloud Optimization',
     companyId: 'comp_7',
     companyName: 'Aura Cloud Infrastructure',

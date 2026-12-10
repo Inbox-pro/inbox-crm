@@ -1,7 +1,14 @@
 import { User, Role, Permission } from '../types';
-import { MOCK_USERS } from '../mock/users';
-import { ROLE_PERMISSIONS } from '../mock/settings';
-import { ApiResponse, simulateNetworkLatency } from './api';
+import { DEFAULT_ORGANIZATIONS as MOCK_ORGANIZATIONS, ROLE_PERMISSIONS } from '../constants/crmDefaults';
+import { hasMultipleSpaces, hasWhitespace } from '../utils/inputSanitizers';
+import {
+  ApiResponse,
+  getActiveOrganizationId,
+  getAuthHeaders,
+  invalidateClientApiCache,
+  notifyCrmDataChanged,
+  simulateNetworkLatency,
+} from './api';
 
 const AUTH_USER_KEY = 'inbox_current_user_v2';
 const AUTH_TOKEN_KEY = 'inbox_crm_auth_token_v2';
@@ -11,19 +18,6 @@ export interface UserCredentialConfig {
   passwords: string[];
   user: User;
 }
-
-export const PRECONFIGURED_CREDENTIALS: Record<string, string[]> = {
-  'admin@inboxinfotech.com': ['admin@inbox2025', 'demo1234', 'admin123', 'inbox@2025'],
-  'ananya@inboxinfotech.com': ['ananya@inbox2025', 'demo1234', 'admin123', 'inbox@2025'],
-  'manager@inboxinfotech.com': ['manager@inbox2025', 'demo1234', 'manager123', 'inbox@2025'],
-  'sales@inboxinfotech.com': ['sales@inbox2025', 'demo1234', 'sales123', 'inbox@2025'],
-  'pooja@inboxinfotech.com': ['pooja@inbox2025', 'demo1234', 'sales123', 'inbox@2025'],
-  'kavita@inboxinfotech.com': ['kavita@inbox2025', 'demo1234', 'sales123', 'inbox@2025'],
-  'arjun@inboxinfotech.com': ['arjun@inbox2025', 'demo1234', 'sales123', 'inbox@2025'],
-  'sneha@inboxinfotech.com': ['sneha@inbox2025', 'demo1234', 'manager123', 'inbox@2025'],
-  'deepak@inboxinfotech.com': ['deepak@inbox2025', 'demo1234', 'inbox@2025'],
-  'meera@inboxinfotech.com': ['meera@inbox2025', 'demo1234', 'sales123', 'inbox@2025'],
-};
 
 export const authService = {
   /**
@@ -42,11 +36,9 @@ export const authService = {
     }
 
     try {
-      // Validate token with live backend
+      // Validate token with live backend (including active X-Organization-Id)
       const res = await fetch('/api/auth/me', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: getAuthHeaders(),
       });
 
       if (res.ok) {
@@ -103,8 +95,9 @@ export const authService = {
     password?: string,
     targetRole?: 'admin' | 'user' | Role
   ): Promise<ApiResponse<User>> {
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanPassword = (password || '').trim();
+    const rawEmail = email || '';
+    const cleanEmail = rawEmail.trim().toLowerCase();
+    const rawPassword = password || '';
 
     if (!cleanEmail) {
       return {
@@ -114,11 +107,27 @@ export const authService = {
       };
     }
 
-    if (!cleanPassword) {
+    if (hasWhitespace(cleanEmail)) {
+      return {
+        success: false,
+        data: null as any,
+        message: 'Email address cannot contain spaces.',
+      };
+    }
+
+    if (!rawPassword) {
       return {
         success: false,
         data: null as any,
         message: 'Please enter your password.',
+      };
+    }
+
+    if (hasWhitespace(rawPassword)) {
+      return {
+        success: false,
+        data: null as any,
+        message: 'Password cannot contain spaces.',
       };
     }
 
@@ -131,7 +140,7 @@ export const authService = {
         },
         body: JSON.stringify({
           email: cleanEmail,
-          password: cleanPassword,
+          password: rawPassword,
           targetRole,
         }),
       });
@@ -153,9 +162,11 @@ export const authService = {
         };
       }
     } catch {
-      // Offline fallback: verify against preconfigured accounts and local users
-      console.warn('Backend API unreachable. Falling back to local verification.');
-      return this.localLoginFallback(cleanEmail, cleanPassword, targetRole);
+      return {
+        success: false,
+        data: null as any,
+        message: 'Unable to reach authentication server. Please verify the backend service is running.',
+      };
     }
   },
 
@@ -169,15 +180,40 @@ export const authService = {
       password: string;
       role?: Role;
       department?: string;
+      organizationId?: string;
     },
     options: { autoLogin?: boolean } = { autoLogin: true }
   ): Promise<ApiResponse<User>> {
     const autoLogin = options.autoLogin !== false;
+    const activeOrgId = data.organizationId || getActiveOrganizationId();
+
+    if (hasMultipleSpaces(data.name)) {
+      return {
+        success: false,
+        data: null as any,
+        message: 'Full name cannot contain multiple consecutive spaces.',
+      };
+    }
+    if (hasWhitespace(data.email.trim())) {
+      return {
+        success: false,
+        data: null as any,
+        message: 'Email address cannot contain spaces.',
+      };
+    }
+    if (hasWhitespace(data.password)) {
+      return {
+        success: false,
+        data: null as any,
+        message: 'Password cannot contain spaces.',
+      };
+    }
+
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ ...data, organizationId: activeOrgId }),
       });
 
       const body = await res.json();
@@ -186,6 +222,7 @@ export const authService = {
           localStorage.setItem(AUTH_TOKEN_KEY, body.data.token);
           localStorage.setItem(AUTH_USER_KEY, JSON.stringify(body.data.user));
         }
+        notifyCrmDataChanged();
         return {
           success: true,
           data: body.data.user,
@@ -211,58 +248,20 @@ export const authService = {
     }
   },
 
-  /**
-   * Offline authentication fallback when backend server is not active.
-   */
-  localLoginFallback(
-    email: string,
-    password: string,
-    targetRole?: 'admin' | 'user' | Role
-  ): Promise<ApiResponse<User>> {
-    const matchedUser = MOCK_USERS.find((u) => u.email.toLowerCase() === email);
-    if (!matchedUser) {
-      return simulateNetworkLatency({
-        success: false,
-        data: null as any,
-        message: `No registered account found for "${email}".`,
-      }, 80);
+  async getPublicOrganizations(): Promise<Array<{ id: string; name: string; industry: string }>> {
+    try {
+      const res = await fetch('/api/auth/organizations');
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const body = await res.json();
+        if (body.success && Array.isArray(body.data) && body.data.length > 0) {
+          return body.data;
+        }
+      }
+    } catch {
+      // Fallback to seeded workspace list if backend is offline
     }
-
-    const preconfigured = PRECONFIGURED_CREDENTIALS[email] || [];
-    const validPasswords = new Set<string>([
-      ...preconfigured,
-      'demo1234',
-      'inbox@2025',
-      'admin@inbox2025',
-      'sales@inbox2025',
-      'manager@inbox2025',
-    ]);
-
-    if (!validPasswords.has(password)) {
-      return simulateNetworkLatency({
-        success: false,
-        data: null as any,
-        message: `Incorrect password for ${matchedUser.email}.`,
-      }, 80);
-    }
-
-    if (targetRole === 'admin' && matchedUser.role !== 'Super Admin' && matchedUser.role !== 'Admin') {
-      return simulateNetworkLatency({
-        success: false,
-        data: null as any,
-        message: `Access denied: ${matchedUser.name} (${matchedUser.role}) does not have Administrator privileges.`,
-      }, 80);
-    }
-
-    const token = `inbox_jwt_${matchedUser.id}_${Date.now()}`;
-    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(matchedUser));
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
-
-    return simulateNetworkLatency({
-      success: true,
-      data: matchedUser,
-      message: `Welcome back, ${matchedUser.name}! Signed in as ${matchedUser.role}.`,
-    }, 80);
+    return MOCK_ORGANIZATIONS.map(({ id, name, industry }) => ({ id, name, industry }));
   },
 
   async logout(): Promise<ApiResponse<null>> {
@@ -303,7 +302,7 @@ export const authService = {
     if (token) {
       try {
         const res = await fetch('/api/auth/users', {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: getAuthHeaders(),
         });
         if (res.ok) {
           const data = await res.json();
@@ -312,44 +311,63 @@ export const authService = {
           }
         }
       } catch {
-        // Fallback to local
+        // Ignore network error
       }
     }
     return {
       success: true,
-      data: MOCK_USERS,
-      meta: { total: MOCK_USERS.length },
+      data: [],
+      meta: { total: 0 },
     };
   },
 
-  async switchUser(userId: string): Promise<ApiResponse<User>> {
-    const user = MOCK_USERS.find((u) => u.id === userId) || MOCK_USERS[0];
-    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-    localStorage.setItem(AUTH_TOKEN_KEY, `inbox_jwt_${user.id}_${Date.now()}`);
-    return simulateNetworkLatency({
-      success: true,
-      data: user,
-      message: `Active session switched to ${user.name} (${user.role})`,
-    }, 50);
+  /**
+   * Update a user's RBAC role or Active/Inactive status in PostgreSQL via API.
+   */
+  async updateUser(
+    userId: string,
+    updates: { role?: Role; status?: 'Active' | 'Inactive' }
+  ): Promise<ApiResponse<User>> {
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(updates),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data: ApiResponse<User> = await res.json();
+        if (!res.ok || !data.success) {
+          return {
+            success: false,
+            data: null as any,
+            message: data.message || `Failed to update user (${res.status}).`,
+          };
+        }
+        invalidateClientApiCache();
+        notifyCrmDataChanged();
+        return data;
+      }
+      return {
+        success: false,
+        data: null as any,
+        message: 'Unexpected response while updating user.',
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        data: null as any,
+        message: err?.message || 'Unable to reach server to update user.',
+      };
+    }
   },
 
-  async switchRole(role: Role): Promise<ApiResponse<User>> {
-    const stored = localStorage.getItem(AUTH_USER_KEY);
-    let current = MOCK_USERS[0];
-    if (stored) {
-      try {
-        current = JSON.parse(stored);
-      } catch {
-        // Fallback
-      }
-    }
-    const updated: User = { ...current, role };
-    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(updated));
-    return simulateNetworkLatency({
-      success: true,
-      data: updated,
-      message: `Role switched to ${role}`,
-    }, 50);
+  async switchUser(_userId: string): Promise<ApiResponse<User>> {
+    throw new Error('Direct user switching is disabled in production.');
+  },
+
+  async switchRole(_role: Role): Promise<ApiResponse<User>> {
+    throw new Error('Client-side role switching is disabled in production.');
   },
 
   getPermissionsForRole(role: Role): Permission[] {

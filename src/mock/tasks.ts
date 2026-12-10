@@ -3,7 +3,7 @@ import { Task, TaskPriority, TaskStatus } from '../types';
 const INITIAL_TASKS: Task[] = [
   {
     id: 'tsk_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Schedule executive architectural demo with ABC Technologies',
     description: 'Walk CIO Rajesh Kulkarni and Sunita Menon through role-based access control and migration pathway.',
     dueDate: '2025-04-14',
@@ -22,7 +22,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Send RFP response for OmniRetail POS Sync',
     description: 'Finalize SLA terms, cloud hosting regions, and volume-tiered discounting schedule.',
     dueDate: '2025-04-15',
@@ -41,7 +41,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Deliver data residency compliance checklist to Quantum Health',
     description: 'Ensure Dr. Shalini Aggarwal receives the certified ISO 27001 and HIPAA security compliance package.',
     dueDate: '2025-04-13',
@@ -60,7 +60,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Follow up with Devendra Joshi on Siemens PLC connector',
     description: 'Provide API specification for automated shift change data ingestion.',
     dueDate: '2025-04-16',
@@ -79,7 +79,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Review signed contract & kick-off setup for Vertex Logistics',
     description: 'Provision tenant environment and invite admin users for warehouse fleet tracking.',
     dueDate: '2025-04-10',
@@ -96,7 +96,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Send customized banquet proposal to Crestview Hospitality',
     description: 'Include multi-property revenue pooling and seasonal tariff approval workflows.',
     dueDate: '2025-04-11',
@@ -115,7 +115,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Prepare quarterly sales compensation & pipeline report',
     description: 'Summarize weighted win probability across Mid-Market and Enterprise tiers for board review.',
     dueDate: '2025-04-18',
@@ -128,7 +128,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Follow up on satellite tariff quote with BlueWave Maritime',
     description: 'Confirm data compression rates with Captain George Varghese for Arabian Sea vessels.',
     dueDate: '2025-04-17',
@@ -147,7 +147,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_9',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Deliver tape-out milestones document to Kore Semiconductor',
     description: 'Present customized 18-month lead tracking blueprint for automotive grade IC clients.',
     dueDate: '2025-04-19',
@@ -166,7 +166,7 @@ const INITIAL_TASKS: Task[] = [
   },
   {
     id: 'tsk_10',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     title: 'Audit user security permissions for finance department',
     description: 'Verify role-based segregation for export capabilities and customer PII access.',
     dueDate: '2025-04-12',
@@ -223,7 +223,7 @@ function generateRemainingTasks(): Task[] {
 
     tasks.push({
       id: `tsk_${i}`,
-      organizationId: 'org_nexus_01',
+      organizationId: 'org_inbox_01',
       title: `${titleTemplate} (${i})`,
       description: `Task assigned during pipeline review for tracking client engagement milestones.`,
       dueDate: dueDateStr,

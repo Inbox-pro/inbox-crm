@@ -1,94 +1,95 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  AreaChart,
-  Area,
-} from 'recharts';
-import {
-  TrendingUp,
   Download,
   Calendar,
   DollarSign,
-  Award,
-  Users,
   Target,
   ArrowUpRight,
-  Filter,
-  CheckCircle2,
   RefreshCw,
   Layers,
-  ArrowRight,
+  Award,
 } from 'lucide-react';
 import { reportsService, ReportsData } from '../services/reportsService';
-import { Avatar } from '../components/common/Avatar';
+import { CRM_DATA_CHANGED_EVENT } from '../services/api';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { ReportsChartsSection } from '../components/reports/ReportsChartsSection';
+import { ReportsLeaderboardAndFunnel } from '../components/reports/ReportsLeaderboardAndFunnel';
 import { useToast } from '../context/ToastContext';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { runWithStatusBarRefresh } from '../utils/refreshStatus';
 
-const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b'];
+const REPORT_PERIODS = ['This Week', 'This Month', 'This Quarter', 'Year to Date'] as const;
+type ReportPeriodTab = (typeof REPORT_PERIODS)[number];
 
 export const Reports: React.FC = () => {
   const { t } = useLanguage();
-  const [dateRange, setDateRange] = useState<'Today' | '7 Days' | '30 Days' | '90 Days' | 'This Year'>('30 Days');
+  const { hasPermission, currentOrg } = useAuth();
+  const navigate = useNavigate();
+  const [dateRange, setDateRange] = useState<ReportPeriodTab>('This Quarter');
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   const { showToast } = useToast();
+  const requestIdRef = useRef(0);
+  const lastOrgIdRef = useRef<string | undefined>(currentOrg?.id);
 
-  const fetchReports = async () => {
+  useEffect(() => {
+    if (lastOrgIdRef.current !== currentOrg?.id) {
+      lastOrgIdRef.current = currentOrg?.id;
+      setData(null);
+      setLoading(true);
+    }
+  }, [currentOrg?.id]);
+
+  const fetchReports = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     try {
       const res = await reportsService.getReportsData(dateRange);
+      if (reqId !== requestIdRef.current) return;
       if (res.success && res.data) {
         setData(res.data);
       }
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       console.error(err);
       showToast('Error loading analytics reports', 'error');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [dateRange, currentOrg?.id, showToast]);
 
   useEffect(() => {
     fetchReports();
-  }, [dateRange]);
+  }, [fetchReports]);
 
-  const handleExportSummary = () => {
-    if (!data) return;
-    const csvContent = [
-      ['Metric', 'Value'],
-      ['Total Active Pipeline', `₹${data.summary.totalPipelineLakhs} Lakhs`],
-      ['Won Revenue Booked', `₹${data.summary.wonRevenueLakhs} Lakhs`],
-      ['Average Deal Cycle', `${data.summary.averageSalesCycleDays} Days`],
-      ['Win Conversion Rate', `${data.summary.winRatePercent}%`],
-      ['Total Deals Count', `${data.summary.totalDealsCount}`],
-      [],
-      ['Representative', 'Deals Won', 'Revenue (Lakhs)', 'Win Rate (%)', 'Quota Attainment (%)'],
-      ...data.repPerformance.map(r => [r.name, r.dealsWon, r.revenueLakhs, r.winRate, r.quotaAttainment]),
-      [],
-      ['Pipeline Stage', 'Count', 'Value (Lakhs)'],
-      ...data.pipelineByStage.map(s => [s.stage, s.count, s.valueLakhs]),
-    ].map(e => e.join(',')).join('\n');
+  useEffect(() => {
+    const onDataChanged = () => {
+      void fetchReports();
+    };
+    window.addEventListener(CRM_DATA_CHANGED_EVENT, onDataChanged);
+    return () => window.removeEventListener(CRM_DATA_CHANGED_EVENT, onDataChanged);
+  }, [fetchReports]);
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `inbox_crm_analytics_report_${dateRange.toLowerCase().replace(' ', '_')}.csv`;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    showToast('Inbox CRM Executive Report exported successfully!');
+  const handleExportSummary = async () => {
+    setExporting(true);
+    try {
+      const filename = await reportsService.exportExecutiveReportCsv(dateRange, data);
+      showToast(`Exported ${filename}`);
+    } catch {
+      showToast('Failed to export analytics CSV', 'error');
+    } finally {
+      setExporting(false);
+    }
   };
+
+  const summary = data?.summary;
+  const quotaPct = Math.min(150, summary?.quotaAttainmentPercent ?? 0);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -104,23 +105,25 @@ export const Reports: React.FC = () => {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {t('reports.subtitle', 'Executive revenue analytics, conversion funnels, quota attainment, and lead acquisition attribution.')}
+            {t(
+              'reports.subtitle',
+              'Executive quota attainment, channel attribution, pipeline analytics, and sales rep leaderboard.'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Period selector */}
           <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 text-xs shadow-xs">
-            {(['Today', '7 Days', '30 Days', '90 Days', 'This Year'] as const).map((period) => (
+            {REPORT_PERIODS.map((period) => (
               <button
                 key={period}
                 type="button"
                 onClick={() => setDateRange(period)}
-                className={`px-3 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${
-                  dateRange === period
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                className={`px-3 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${dateRange === period
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
               >
                 {period}
               </button>
@@ -129,424 +132,170 @@ export const Reports: React.FC = () => {
 
           <button
             type="button"
-            onClick={fetchReports}
+            onClick={() => void runWithStatusBarRefresh(fetchReports, 'Reports & Analytics')}
             className="p-2 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl shadow-xs transition-colors cursor-pointer"
             title="Refresh Analytics"
+            aria-label="Refresh Analytics"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-500' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-blue-500' : ''}`} aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportSummary}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl shadow-xs transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-blue-600" />
-            <span>{t('reports.export_pdf', 'Export CSV')}</span>
-          </button>
+          {hasPermission('reports.export') && (
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={handleExportSummary}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{exporting ? 'Exporting...' : 'Export Report (CSV)'}</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Summary KPI Ribbon */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider">Booked Closed Won</span>
-            <DollarSign className="w-4 h-4 text-emerald-500" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-            ₹{data?.summary.wonRevenueLakhs ?? 18.4} Lakhs
-          </p>
-          <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1.5">
-            <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>+24.8% vs prior period</span>
-          </div>
-        </div>
+      {loading && !data ? (
+        <LoadingSkeleton count={4} type="cards" />
+      ) : (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <button
+            type="button"
+            onClick={() => navigate('/deals?stage=Won&view=table')}
+            aria-label="Won Revenue: view closed won deals"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider">Won Revenue</span>
+              <DollarSign className="w-4 h-4 text-emerald-500" aria-hidden="true" />
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+              ₹{summary?.wonRevenueLakhs ?? 0}L
+            </p>
+            <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1.5">
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{summary?.wonDealsCount ?? 0} deals closed won</span>
+            </div>
+          </button>
 
-        <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider">Active Pipeline</span>
-            <Layers className="w-4 h-4 text-blue-500" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-            ₹{data?.summary.totalPipelineLakhs ?? 42.8} Lakhs
-          </p>
-          <div className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-1.5">
-            <span>{data?.summary.totalDealsCount ?? 30} Qualified Deals</span>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => navigate('/deals')}
+            aria-label="Active Pipeline: view deals pipeline"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider">Active Pipeline</span>
+              <Layers className="w-4 h-4 text-blue-500" aria-hidden="true" />
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+              ₹{summary?.totalPipelineLakhs ?? 0}L
+            </p>
+            <div className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-1.5">
+              <span>
+                {summary?.openDealsCount ?? 0} open • Wtd ₹{summary?.weightedPipelineLakhs ?? 0}L
+              </span>
+            </div>
+          </button>
 
-        <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider">Win Conversion Ratio</span>
-            <Target className="w-4 h-4 text-purple-500" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-            {data?.summary.winRatePercent ?? 23.6}%
-          </p>
-          <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1.5">
-            <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>Top tier SaaS benchmark</span>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => navigate('/deals?stage=Won&view=table')}
+            aria-label="Win Conversion: view closed won deals"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-purple-300 dark:hover:border-purple-700 hover:shadow-md transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider">Win Conversion</span>
+              <Target className="w-4 h-4 text-purple-500" aria-hidden="true" />
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+              {summary?.winRatePercent ?? 0}%
+            </p>
+            <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-1.5">
+              <span>
+                Won {summary?.wonDealsCount ?? 0} / Closed {(summary?.wonDealsCount ?? 0) + (summary?.lostDealsCount ?? 0)}
+              </span>
+            </div>
+          </button>
 
-        <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider">Average Sales Cycle</span>
-            <Calendar className="w-4 h-4 text-amber-500" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1">
-            {data?.summary.averageSalesCycleDays ?? 34} Days
-          </p>
-          <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1.5">
-            <span>6 days faster velocity</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/leads')}
+            aria-label="Active Leads: view leads directory"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md transition-all cursor-pointer group"
+          >
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider">Active Leads</span>
+              <Calendar className="w-4 h-4 text-amber-500" aria-hidden="true" />
+            </div>
+            <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-white mt-1 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+              {summary?.activeLeadsCount ?? 0}
+            </p>
+            <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1.5">
+              <span>Avg deal size ₹{summary?.averageDealSizeLakhs ?? 0}L</span>
+            </div>
+          </button>
         </div>
-      </div>
+      )}
 
-      {/* Row 1: Monthly Bookings vs Target AND Lead Acquisition Attribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Revenue Bookings Chart */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+      {/* Executive Revenue vs Quota Attainment Progress Card */}
+      <button
+        type="button"
+        onClick={() => navigate('/deals?stage=Won&view=table')}
+        aria-label="Revenue vs Executive Quota Attainment: view closed won deals"
+        className="w-full text-left p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <Award className="w-5 h-5" aria-hidden="true" />
+            </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Revenue Bookings vs Quota Target (₹ Lakhs)
+                Revenue vs Executive Quota Attainment ({dateRange})
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Actual won revenue generated vs executive quota targets and total open pipeline
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Booked Closed Won revenue against period organizational quota target
               </p>
             </div>
           </div>
 
-          <div className="h-72 w-full">
-            {data?.revenueData ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={data.revenueData.map(r => ({
-                    month: r.month,
-                    Actual: Math.round((r.actual / 100000) * 10) / 10,
-                    Target: Math.round((r.target / 100000) * 10) / 10,
-                    Pipeline: Math.round((r.pipeline / 100000) * 10) / 10,
-                  }))}
-                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} vertical={false} />
-                  <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} tickFormatter={v => `₹${v}L`} />
-                  <Tooltip
-                    formatter={(val: number) => [`₹${val.toFixed(1)} Lakhs`]}
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                  <Bar dataKey="Actual" fill="#3b82f6" radius={[6, 6, 0, 0]} name="Actual Won" />
-                  <Bar dataKey="Target" fill="#94a3b8" radius={[6, 6, 0, 0]} name="Quota Target" />
-                  <Bar dataKey="Pipeline" fill="#8b5cf6" radius={[6, 6, 0, 0]} name="Open Pipeline" />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-slate-400 text-xs">
-                Loading revenue telemetry...
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Lead Acquisition Attribution (Donut Chart) */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-0.5">
-              Lead Acquisition Attribution
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Volume breakdown across marketing channels</p>
-
-            <div className="h-52 w-full relative">
-              {data?.leadSources && data.leadSources.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={data.leadSources}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
-                      paddingAngle={4}
-                      dataKey="value"
-                      nameKey="name"
-                    >
-                      {data.leadSources.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color || PIE_COLORS[index % PIE_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(val: number) => [`${val} Inbound Leads`]}
-                      contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '12px' }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-slate-400 text-xs">
-                  Loading lead sources...
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              {(data?.leadSources || []).map((s, idx) => (
-                <div key={s.name || idx} className="flex items-center gap-1.5 text-xs p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color || PIE_COLORS[idx % PIE_COLORS.length] }} />
-                  <span className="text-slate-600 dark:text-slate-400 truncate">{s.name}</span>
-                  <span className="font-semibold text-slate-900 dark:text-white font-mono ml-auto">{s.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Pipeline Value by Stage & Inbound Lead Growth */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Pipeline Value by Stage */}
-        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Deal Pipeline by Stage Distribution
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Active opportunity volume and monetary value across pipeline milestones
-              </p>
-            </div>
-          </div>
-
-          <div className="h-64 w-full">
-            {data?.pipelineByStage ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={data.pipelineByStage}
-                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} vertical={false} />
-                  <XAxis dataKey="stage" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} tickFormatter={v => `₹${v}L`} />
-                  <Tooltip
-                    formatter={(val: number) => [`₹${val} Lakhs`]}
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '12px' }}
-                  />
-                  <Bar dataKey="valueLakhs" fill="#3b82f6" radius={[6, 6, 0, 0]} name="Value (Lakhs)">
-                    {data.pipelineByStage.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
-            {(data?.pipelineByStage || []).map((st) => (
-              <div key={st.stage} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{st.stage}</div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white font-mono mt-0.5">{st.count} deals</div>
-                <div className="text-[11px] text-blue-600 dark:text-blue-400 font-semibold font-mono">₹{st.valueLakhs}L</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Lead Growth Trend Area Chart */}
-        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Inbound Lead Generation & Qualification Velocity
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Monthly total inbound leads vs sales qualified opportunities
-              </p>
-            </div>
-          </div>
-
-          <div className="h-64 w-full">
-            {data?.leadGrowth ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={data.leadGrowth}
-                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="leadGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0} />
-                    </linearGradient>
-                    <linearGradient id="qualGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.15} vertical={false} />
-                  <XAxis dataKey="period" stroke="#94a3b8" fontSize={12} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '12px' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                  <Area
-                    type="monotone"
-                    dataKey="leads"
-                    stroke="#3b82f6"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#leadGrad)"
-                    name="Total Inbound Leads"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="qualified"
-                    stroke="#10b981"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#qualGrad)"
-                    name="Qualified Opportunities"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : null}
-          </div>
-
-          <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <span className="text-slate-500 dark:text-slate-400">Current Qualification Rate:</span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> 43.8% Inbound to SQL Conversion
+          <div className="flex items-baseline gap-2 font-mono">
+            <span className="text-lg font-bold text-slate-900 dark:text-white">
+              ₹{summary?.wonRevenueLakhs ?? 0}L
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              / ₹{summary?.quotaTargetLakhs ?? 0}L target
+            </span>
+            <span
+              className={`ml-1 text-xs font-bold px-2 py-0.5 rounded-full ${quotaPct >= 100
+                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+                }`}
+            >
+              {summary?.quotaAttainmentPercent ?? 0}%
             </span>
           </div>
         </div>
-      </div>
 
-      {/* Row 3: Sales Rep Quota Performance Leaderboard */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-              Sales Representative Quota Attainment & Contribution
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Individual performance metrics, deals won, revenue closed, and quota attainment
-            </p>
-          </div>
-          <span className="text-xs text-slate-400">Target: ₹40 Lakhs / Quarter</span>
+        <div className="w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 100
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
+              : 'bg-gradient-to-r from-blue-600 to-indigo-500'
+              }`}
+            style={{ width: `${Math.min(100, quotaPct)}%` }}
+          />
         </div>
+      </button>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase tracking-wider font-semibold">
-                <th className="pb-3.5 px-3">Rank & Sales Executive</th>
-                <th className="pb-3.5 px-3">Deals Won</th>
-                <th className="pb-3.5 px-3">Closed Revenue</th>
-                <th className="pb-3.5 px-3">Win Ratio</th>
-                <th className="pb-3.5 px-3">Quota Attainment</th>
-                <th className="pb-3.5 px-3 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {(data?.repPerformance || []).map((rep, idx) => (
-                <tr key={rep.name} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                  <td className="py-3 px-3 flex items-center gap-3">
-                    <span className="w-5 text-center font-bold text-slate-400 text-xs">
-                      #{idx + 1}
-                    </span>
-                    <Avatar name={rep.name} size="sm" />
-                    <div>
-                      <p className="font-semibold text-slate-900 dark:text-white text-xs">{rep.name}</p>
-                      <p className="text-slate-400 text-[11px]">Senior Account Executive</p>
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 text-slate-700 dark:text-slate-300 font-medium">
-                    {rep.dealsWon} accounts
-                  </td>
-                  <td className="py-3 px-3 font-bold text-slate-900 dark:text-white font-mono">
-                    ₹{rep.revenueLakhs} Lakhs
-                  </td>
-                  <td className="py-3 px-3 font-semibold text-emerald-600 dark:text-emerald-400">
-                    {rep.winRate}%
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-28 sm:w-36 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            rep.quotaAttainment >= 100 ? 'bg-emerald-500' : 'bg-blue-600'
-                          }`}
-                          style={{ width: `${Math.min(100, rep.quotaAttainment)}%` }}
-                        />
-                      </div>
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs">
-                        {rep.quotaAttainment}%
-                      </span>
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 text-right">
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        rep.quotaAttainment >= 100
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400'
-                          : 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/60 dark:text-blue-400'
-                      }`}
-                    >
-                      {rep.quotaAttainment >= 100 ? 'Quota Exceeded' : 'On Pace'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <ReportsChartsSection data={data} onNavigate={navigate} />
 
-      {/* Row 4: Full Enterprise Sales Funnel Conversion Stage Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-              Full-Cycle Sales Conversion Funnel & Stage Drop-Off
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Efficiency metrics at every progression stage from initial inbound contact to signed enterprise agreement
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {(data?.salesFunnel || []).map((step, idx) => (
-            <div
-              key={step.stage}
-              className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col justify-between"
-            >
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Stage {idx + 1}
-                </span>
-                <p className="font-semibold text-slate-900 dark:text-white text-xs mt-1 line-clamp-2">
-                  {step.stage}
-                </p>
-              </div>
-
-              <div className="mt-3 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                <div className="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">
-                  {step.count}
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  <span>Conv: <strong className="text-emerald-600 dark:text-emerald-400">{step.conversion}</strong></span>
-                  {step.dropoff !== '-' && (
-                    <span className="text-slate-400">Drop: {step.dropoff}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ReportsLeaderboardAndFunnel
+        data={data}
+        dateRange={dateRange}
+        onNavigate={navigate}
+      />
     </div>
   );
 };

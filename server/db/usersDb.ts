@@ -1,7 +1,8 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import bcrypt from 'bcryptjs';
 import { fileURLToPath } from 'url';
+import { hashPasswordSync } from '../utils/passwordHash';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,7 +26,10 @@ export interface UserRecord {
 
 export type SafeUser = Omit<UserRecord, 'passwordHash'>;
 
-const DATA_DIR = path.resolve(__dirname, '../data');
+const DATA_DIR =
+  process.env.NODE_ENV === 'test'
+    ? path.join(os.tmpdir(), 'inbox-crm-test-data')
+    : path.resolve(__dirname, '../data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
 const INITIAL_ACCOUNTS: Array<{
@@ -38,57 +42,57 @@ const INITIAL_ACCOUNTS: Array<{
   phone: string;
   avatarUrl: string;
 }> = [
-  {
-    id: 'usr_1',
-    name: 'Tejas Chauhan',
-    email: 'admin@inboxinfotech.com',
-    role: 'Super Admin',
-    rawPassword: 'admin@inbox2025',
-    department: 'Executive Management',
-    phone: '+91 98201 44521',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'usr_2',
-    name: 'Ananya Sharma',
-    email: 'ananya@inboxinfotech.com',
-    role: 'Admin',
-    rawPassword: 'admin@inbox2025',
-    department: 'Sales Operations',
-    phone: '+91 98450 11234',
-    avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'usr_3',
-    name: 'Vikramaditya Rao',
-    email: 'manager@inboxinfotech.com',
-    role: 'Manager',
-    rawPassword: 'manager@inbox2025',
-    department: 'Enterprise Sales',
-    phone: '+91 98110 33490',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'usr_4',
-    name: 'Rohan Mehta',
-    email: 'sales@inboxinfotech.com',
-    role: 'Sales',
-    rawPassword: 'sales@inbox2025',
-    department: 'Direct Sales',
-    phone: '+91 98223 99812',
-    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-  },
-  {
-    id: 'usr_5',
-    name: 'Pooja Iyer',
-    email: 'pooja@inboxinfotech.com',
-    role: 'Sales',
-    rawPassword: 'sales@inbox2025',
-    department: 'Mid-Market Sales',
-    phone: '+91 97401 55621',
-    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-  },
-];
+    {
+      id: 'usr_1',
+      name: 'Tejas Chauhan',
+      email: 'admin@inboxinfotech.com',
+      role: 'Super Admin',
+      rawPassword: 'admin@inbox2025',
+      department: 'Executive Management',
+      phone: '+91 98201 44521',
+      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'usr_2',
+      name: 'Ananya Sharma',
+      email: 'ananya@inboxinfotech.com',
+      role: 'Admin',
+      rawPassword: 'admin@inbox2025',
+      department: 'Sales Operations',
+      phone: '+91 98450 11234',
+      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'usr_3',
+      name: 'Vikramaditya Rao',
+      email: 'manager@inboxinfotech.com',
+      role: 'Manager',
+      rawPassword: 'manager@inbox2025',
+      department: 'Enterprise Sales',
+      phone: '+91 98110 33490',
+      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'usr_4',
+      name: 'Rohan Mehta',
+      email: 'sales@inboxinfotech.com',
+      role: 'Sales',
+      rawPassword: 'sales@inbox2025',
+      department: 'Direct Sales',
+      phone: '+91 98223 99812',
+      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'usr_5',
+      name: 'Pooja Iyer',
+      email: 'pooja@inboxinfotech.com',
+      role: 'Sales',
+      rawPassword: 'sales@inbox2025',
+      department: 'Mid-Market Sales',
+      phone: '+91 97401 55621',
+      avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    },
+  ];
 
 class UsersDatabase {
   private users: UserRecord[] = [];
@@ -112,7 +116,16 @@ class UsersDatabase {
       }
     }
 
-    // Seed users with bcrypt hashes
+    // Seed default test/demo accounts ONLY in test environment or when explicitly enabled
+    const shouldSeedDemoUsers =
+      process.env.NODE_ENV === 'test' || process.env.ENABLE_DEMO_SEED === 'true';
+
+    if (!shouldSeedDemoUsers) {
+      this.users = [];
+      this.save();
+      return;
+    }
+
     const now = new Date().toISOString();
     this.users = INITIAL_ACCOUNTS.map((acc) => ({
       id: acc.id,
@@ -120,7 +133,7 @@ class UsersDatabase {
       name: acc.name,
       email: acc.email.toLowerCase(),
       role: acc.role,
-      passwordHash: bcrypt.hashSync(acc.rawPassword, 10),
+      passwordHash: hashPasswordSync(acc.rawPassword),
       department: acc.department,
       phone: acc.phone,
       avatarUrl: acc.avatarUrl,
@@ -129,11 +142,14 @@ class UsersDatabase {
       updatedAt: now,
     }));
 
-    this.save();
+    fs.writeFileSync(USERS_FILE, JSON.stringify(this.users, null, 2), 'utf-8');
   }
 
   private save() {
-    fs.writeFileSync(USERS_FILE, JSON.stringify(this.users, null, 2), 'utf-8');
+    const payload = JSON.stringify(this.users, null, 2);
+    void fs.promises.writeFile(USERS_FILE, payload, 'utf-8').catch((err) => {
+      console.error('Failed saving usersDb:', err);
+    });
   }
 
   public toSafeUser(user: UserRecord): SafeUser {
@@ -153,18 +169,20 @@ class UsersDatabase {
   public create(
     data: Omit<UserRecord, 'createdAt' | 'updatedAt' | 'passwordHash' | 'status'> & {
       id?: string;
-      password: string;
+      password?: string;
+      passwordHash?: string;
       status?: 'Active' | 'Inactive';
     }
   ): UserRecord {
     const now = new Date().toISOString();
+    const computedHash = data.passwordHash || hashPasswordSync(data.password || '');
     const newUser: UserRecord = {
       id: data.id || `usr_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
       organizationId: data.organizationId || 'org_inbox_01',
       name: data.name.trim(),
       email: data.email.trim().toLowerCase(),
       role: data.role || 'Sales',
-      passwordHash: bcrypt.hashSync(data.password, 10),
+      passwordHash: computedHash,
       department: data.department || 'Sales',
       phone: data.phone || '',
       avatarUrl:
@@ -193,11 +211,23 @@ class UsersDatabase {
     return this.users[index];
   }
 
+  public remove(id: string): boolean {
+    const index = this.users.findIndex((u) => u.id === id);
+    if (index === -1) return false;
+    this.users.splice(index, 1);
+    this.save();
+    return true;
+  }
+
   public list(organizationId?: string): SafeUser[] {
     const filtered = organizationId
       ? this.users.filter((u) => u.organizationId === organizationId)
       : this.users;
     return filtered.map((u) => this.toSafeUser(u));
+  }
+
+  public count(): number {
+    return this.users.length;
   }
 }
 

@@ -4,7 +4,7 @@ import { Lead, LeadSource, LeadStatus } from '../types';
 const SHOWCASE_LEADS: Lead[] = [
   {
     id: 'lead_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Sunita Menon',
     companyName: 'ABC Technologies',
     email: 'sunita.menon@abctechnologies.io',
@@ -35,7 +35,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Gaurav Bhasin',
     companyName: 'OmniRetail Omnichannel Labs',
     email: 'gaurav.bhasin@omniretail.store',
@@ -65,7 +65,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Shalini Aggarwal',
     companyName: 'Quantum Health Systems',
     email: 'shalini.aggarwal@quantumhealth.in',
@@ -95,7 +95,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Devendra Joshi',
     companyName: 'Stellar Precision Robotics',
     email: 'devendra.joshi@stellarrobotics.com',
@@ -124,7 +124,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Aditya Chawla',
     companyName: 'Skyline Urban Infra',
     email: 'aditya.chawla@skylineurban.in',
@@ -153,7 +153,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Antonio Fernandes',
     companyName: 'Crestview Hospitality Group',
     email: 'antonio.fernandes@crestviewhotels.in',
@@ -182,7 +182,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Radhika Merchant-Sen',
     companyName: 'Optima Insurance Brokers',
     email: 'radhika.sen@optimainsure.co.in',
@@ -211,7 +211,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Hardik Trivedi',
     companyName: 'GreenLeaf Packaging Tech',
     email: 'hardik.trivedi@greenleafpack.com',
@@ -239,7 +239,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_9',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Swati Balakrishnan',
     companyName: 'Edify Learning EdTech',
     email: 'swati.bala@edifylearn.ai',
@@ -270,7 +270,7 @@ const SHOWCASE_LEADS: Lead[] = [
   },
   {
     id: 'lead_10',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Rajat Oberoi',
     companyName: 'Summit Hospitality & Venues',
     email: 'rajat.oberoi@summitvenues.in',
@@ -314,7 +314,7 @@ const LAST_NAMES = [
 ];
 
 const COMPANY_PREFIXES = [
-  'Apex', 'Quantum', 'Nexus', 'Vertex', 'Stellar', 'Aura', 'Helios', 'Zenith',
+  'Apex', 'Quantum', 'Nova', 'Vertex', 'Stellar', 'Aura', 'Helios', 'Zenith',
   'Pulse', 'Cobalt', 'Terra', 'Titan', 'Hyperion', 'Kore', 'Solace', 'Falcon',
   'Omni', 'BlueWave', 'Vanguard', 'Skyline', 'Crest', 'Sterling', 'Lumina', 'Optima'
 ];
@@ -389,7 +389,7 @@ function generateRemainingLeads(): Lead[] {
 
     generated.push({
       id: `lead_${i}`,
-      organizationId: 'org_nexus_01',
+      organizationId: 'org_inbox_01',
       name: fullName,
       companyName: compName,
       email: `${fn.toLowerCase()}.${ln.toLowerCase()}@${compName.toLowerCase().replace(/[^a-z]/g, '')}.com`,

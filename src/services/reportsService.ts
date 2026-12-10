@@ -1,320 +1,712 @@
-import { mockDb } from '../mock/db';
-import { ApiResponse, simulateNetworkLatency } from './api';
+import type { mockDb as MockDbType } from '../mock/db';
+import { loadMockDb } from '../utils/mockLoader';
+import {
+  ApiResponse,
+  API_BASE_URL,
+  fetchApi,
+  getAuthHeaders,
+  simulateNetworkLatency,
+} from './api';
+import { buildCsvString, triggerCsvDownload } from '../utils/csvExport';
+
+export type ReportPeriod =
+  | 'Today'
+  | '7 Days'
+  | '30 Days'
+  | '90 Days'
+  | 'This Year'
+  | 'This Week'
+  | 'This Month'
+  | 'This Quarter'
+  | 'Year to Date';
 
 export interface LeadSourceItem {
   name: string;
   source: string;
   value: number;
   count: number;
+  convertedCount: number;
+  revenue: number;
+  revenueLakhs: number;
+  conversionRate: number;
   percent: number;
   color: string;
 }
 
+export interface PipelineStageMetric {
+  stage: string;
+  count: number;
+  value: number;
+  valueLakhs: number;
+  weightedValue: number;
+  color: string;
+}
+
+export interface RepPerformanceRow {
+  ownerId?: string;
+  name: string;
+  dealsWon: number;
+  dealsLost: number;
+  totalDeals: number;
+  wonRevenue: number;
+  revenueLakhs: number;
+  activePipelineLakhs: number;
+  winRate: number;
+  quotaAttainment: number;
+}
+
+export interface ReportsKpiResponse {
+  period: string;
+  totalPipelineValue: number;
+  totalPipelineLakhs: number;
+  weightedPipelineValue: number;
+  weightedPipelineLakhs: number;
+  wonRevenue: number;
+  wonRevenueLakhs: number;
+  quotaTargetValue: number;
+  quotaTargetLakhs: number;
+  quotaAttainmentPercent: number;
+  averageDealSizeLakhs: number;
+  averageSalesCycleDays: number;
+  winRatePercent: number;
+  totalDealsCount: number;
+  openDealsCount: number;
+  wonDealsCount: number;
+  lostDealsCount: number;
+  totalLeadsCount: number;
+  activeLeadsCount: number;
+  newLeadsCount: number;
+  convertedLeadsCount: number;
+  pipelineByStage: PipelineStageMetric[];
+}
+
 export interface ReportsData {
-  summary: {
-    totalPipelineLakhs: number;
-    wonRevenueLakhs: number;
-    averageDealSizeLakhs: number;
-    averageSalesCycleDays: number;
-    winRatePercent: number;
-    totalDealsCount: number;
-    wonDealsCount: number;
-    activeLeadsCount: number;
-  };
+  summary: ReportsKpiResponse;
   leadGrowth: { period: string; leads: number; qualified: number }[];
   revenueData: { month: string; actual: number; target: number; pipeline: number }[];
-  pipelineByStage: { stage: string; count: number; value: number; valueLakhs: number; color: string }[];
+  pipelineByStage: PipelineStageMetric[];
   leadSources: LeadSourceItem[];
   leadsBySource: LeadSourceItem[];
   salesFunnel: { stage: string; count: number; conversion: string; dropoff: string }[];
-  repPerformance: { name: string; dealsWon: number; revenueLakhs: number; winRate: number; quotaAttainment: number }[];
+  repPerformance: RepPerformanceRow[];
   conversionRates: { month: string; rate: number }[];
 }
 
-export const reportsService = {
-  async getReportsData(dateRange: string = '30 Days'): Promise<ApiResponse<ReportsData>> {
-    const deals = mockDb.getDeals();
+const STAGE_ORDER = ['New', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as const;
+const STAGE_COLORS: Record<string, string> = {
+  New: '#64748b',
+  Qualified: '#3b82f6',
+  Proposal: '#f59e0b',
+  Negotiation: '#8b5cf6',
+  Won: '#10b981',
+  Lost: '#ef4444',
+};
 
-    const stageColors: Record<string, string> = {
-      New: '#64748b',
-      Qualified: '#3b82f6',
-      Proposal: '#f59e0b',
-      Negotiation: '#8b5cf6',
-      Won: '#10b981',
-      Lost: '#ef4444',
-    };
+const SOURCE_COLORS: Record<string, string> = {
+  Website: '#3b82f6',
+  Referral: '#10b981',
+  LinkedIn: '#0ea5e9',
+  Advertisement: '#f59e0b',
+  'Cold Call': '#8b5cf6',
+  Email: '#ec4899',
+  Event: '#14b8a6',
+  Other: '#64748b',
+};
 
-    let summary = {
-      totalPipelineLakhs: 42.8,
-      wonRevenueLakhs: 18.4,
-      averageDealSizeLakhs: 7.6,
-      averageSalesCycleDays: 34,
-      winRatePercent: 23.6,
-      totalDealsCount: 74,
-      wonDealsCount: 16,
-      activeLeadsCount: 340,
-    };
+function getPeriodLookbackDays(period: string): number | null {
+  switch (period) {
+    case 'Today':
+      return 1;
+    case '7 Days':
+    case 'This Week':
+      return 7;
+    case '30 Days':
+    case 'This Month':
+      return 30;
+    case '90 Days':
+    case 'This Quarter':
+      return 90;
+    case 'Year to Date':
+    case 'This Year':
+      return 365;
+    case 'All Time':
+    case 'All':
+      return null;
+    default:
+      return 30;
+  }
+}
 
-    let leadGrowth = [
-      { period: 'Week 1', leads: 64, qualified: 24 },
-      { period: 'Week 2', leads: 138, qualified: 62 },
-      { period: 'Week 3', leads: 230, qualified: 105 },
-      { period: 'Week 4', leads: 340, qualified: 156 },
-    ];
-
-    let revenueData = [
-      { month: 'Week 1', actual: 380000, target: 350000, pipeline: 980000 },
-      { month: 'Week 2', actual: 790000, target: 700000, pipeline: 1850000 },
-      { month: 'Week 3', actual: 1280000, target: 1150000, pipeline: 2900000 },
-      { month: 'Week 4', actual: 1840000, target: 1600000, pipeline: 4280000 },
-    ];
-
-    let salesFunnel = [
-      { stage: 'Total Inbound Prospects', count: 340, conversion: '100%', dropoff: '-' },
-      { stage: 'Marketing Qualified Leads', count: 186, conversion: '54.7%', dropoff: '45.3%' },
-      { stage: 'Sales Accepted Opportunities', count: 74, conversion: '39.8%', dropoff: '60.2%' },
-      { stage: 'Proposals & Quotes Delivered', count: 38, conversion: '51.4%', dropoff: '48.6%' },
-      { stage: 'Contracts Under Negotiation', count: 22, conversion: '57.9%', dropoff: '42.1%' },
-      { stage: 'Closed Won Accounts', count: 16, conversion: '72.7%', dropoff: '27.3%' },
-    ];
-
-    let repPerformance = [
-      { name: 'Vikramaditya Rao', dealsWon: 5, revenueLakhs: 6.4, winRate: 71, quotaAttainment: 128 },
-      { name: 'Rohan Mehta', dealsWon: 4, revenueLakhs: 4.8, winRate: 64, quotaAttainment: 116 },
-      { name: 'Pooja Iyer', dealsWon: 3, revenueLakhs: 3.2, winRate: 60, quotaAttainment: 104 },
-      { name: 'Kavita Patel', dealsWon: 2, revenueLakhs: 2.2, winRate: 50, quotaAttainment: 92 },
-      { name: 'Arjun Deshmukh', dealsWon: 1, revenueLakhs: 1.1, winRate: 40, quotaAttainment: 75 },
-      { name: 'Meera Sen', dealsWon: 1, revenueLakhs: 0.7, winRate: 35, quotaAttainment: 68 },
-    ];
-
-    switch (dateRange) {
-      case 'Today':
-        summary = {
-          totalPipelineLakhs: 9.5,
-          wonRevenueLakhs: 3.2,
-          averageDealSizeLakhs: 3.2,
-          averageSalesCycleDays: 8,
-          winRatePercent: 28.5,
-          totalDealsCount: 9,
-          wonDealsCount: 3,
-          activeLeadsCount: 18,
-        };
-        revenueData = [
-          { month: '9 AM', actual: 40000, target: 40000, pipeline: 150000 },
-          { month: '11 AM', actual: 95000, target: 80000, pipeline: 320000 },
-          { month: '1 PM', actual: 160000, target: 140000, pipeline: 510000 },
-          { month: '3 PM', actual: 240000, target: 210000, pipeline: 730000 },
-          { month: '5 PM', actual: 320000, target: 300000, pipeline: 950000 },
-        ];
-        leadGrowth = [
-          { period: '9 AM', leads: 3, qualified: 1 },
-          { period: '11 AM', leads: 7, qualified: 3 },
-          { period: '1 PM', leads: 11, qualified: 5 },
-          { period: '3 PM', leads: 14, qualified: 7 },
-          { period: '5 PM', leads: 18, qualified: 9 },
-        ];
-        salesFunnel = [
-          { stage: 'Today Inbound Prospects', count: 18, conversion: '100%', dropoff: '-' },
-          { stage: 'Marketing Qualified Leads', count: 12, conversion: '66.7%', dropoff: '33.3%' },
-          { stage: 'Opportunities In Motion', count: 8, conversion: '66.7%', dropoff: '33.3%' },
-          { stage: 'Quotes Shared', count: 5, conversion: '62.5%', dropoff: '37.5%' },
-          { stage: 'In Final Contracting', count: 4, conversion: '80.0%', dropoff: '20.0%' },
-          { stage: 'Closed Won Today', count: 3, conversion: '75.0%', dropoff: '25.0%' },
-        ];
-        repPerformance = [
-          { name: 'Vikramaditya Rao', dealsWon: 1, revenueLakhs: 1.4, winRate: 100, quotaAttainment: 140 },
-          { name: 'Rohan Mehta', dealsWon: 1, revenueLakhs: 1.0, winRate: 100, quotaAttainment: 110 },
-          { name: 'Pooja Iyer', dealsWon: 1, revenueLakhs: 0.8, winRate: 100, quotaAttainment: 95 },
-          { name: 'Kavita Patel', dealsWon: 0, revenueLakhs: 0, winRate: 0, quotaAttainment: 45 },
-          { name: 'Arjun Deshmukh', dealsWon: 0, revenueLakhs: 0, winRate: 0, quotaAttainment: 40 },
-          { name: 'Meera Sen', dealsWon: 0, revenueLakhs: 0, winRate: 0, quotaAttainment: 35 },
-        ];
-        break;
-
-      case '7 Days':
-        summary = {
-          totalPipelineLakhs: 21.4,
-          wonRevenueLakhs: 8.6,
-          averageDealSizeLakhs: 4.3,
-          averageSalesCycleDays: 19,
-          winRatePercent: 26.4,
-          totalDealsCount: 28,
-          wonDealsCount: 6,
-          activeLeadsCount: 94,
-        };
-        revenueData = [
-          { month: 'Mon', actual: 90000, target: 100000, pipeline: 320000 },
-          { month: 'Tue', actual: 180000, target: 150000, pipeline: 540000 },
-          { month: 'Wed', actual: 340000, target: 280000, pipeline: 920000 },
-          { month: 'Thu', actual: 510000, target: 450000, pipeline: 1350000 },
-          { month: 'Fri', actual: 680000, target: 600000, pipeline: 1720000 },
-          { month: 'Sat', actual: 780000, target: 720000, pipeline: 1950000 },
-          { month: 'Sun', actual: 860000, target: 800000, pipeline: 2140000 },
-        ];
-        leadGrowth = [
-          { period: 'Mon', leads: 12, qualified: 5 },
-          { period: 'Tue', leads: 24, qualified: 11 },
-          { period: 'Wed', leads: 42, qualified: 20 },
-          { period: 'Thu', leads: 60, qualified: 29 },
-          { period: 'Fri', leads: 78, qualified: 38 },
-          { period: 'Sat', leads: 88, qualified: 44 },
-          { period: 'Sun', leads: 94, qualified: 48 },
-        ];
-        salesFunnel = [
-          { stage: 'Weekly Inbound Prospects', count: 94, conversion: '100%', dropoff: '-' },
-          { stage: 'Marketing Qualified Leads', count: 54, conversion: '57.4%', dropoff: '42.6%' },
-          { stage: 'Sales Accepted Deals', count: 28, conversion: '51.8%', dropoff: '48.2%' },
-          { stage: 'Proposals Delivered', count: 16, conversion: '57.1%', dropoff: '42.9%' },
-          { stage: 'Contracts Under Negotiation', count: 9, conversion: '56.2%', dropoff: '43.8%' },
-          { stage: 'Closed Won Accounts', count: 6, conversion: '66.7%', dropoff: '33.3%' },
-        ];
-        repPerformance = [
-          { name: 'Vikramaditya Rao', dealsWon: 2, revenueLakhs: 3.2, winRate: 75, quotaAttainment: 130 },
-          { name: 'Rohan Mehta', dealsWon: 2, revenueLakhs: 2.6, winRate: 67, quotaAttainment: 118 },
-          { name: 'Pooja Iyer', dealsWon: 1, revenueLakhs: 1.4, winRate: 60, quotaAttainment: 102 },
-          { name: 'Kavita Patel', dealsWon: 1, revenueLakhs: 1.4, winRate: 50, quotaAttainment: 92 },
-          { name: 'Arjun Deshmukh', dealsWon: 0, revenueLakhs: 0, winRate: 0, quotaAttainment: 60 },
-          { name: 'Meera Sen', dealsWon: 0, revenueLakhs: 0, winRate: 0, quotaAttainment: 55 },
-        ];
-        break;
-
-      case '30 Days':
-        // Default set above
-        break;
-
-      case '90 Days':
-        summary = {
-          totalPipelineLakhs: 88.5,
-          wonRevenueLakhs: 49.2,
-          averageDealSizeLakhs: 8.2,
-          averageSalesCycleDays: 38,
-          winRatePercent: 24.8,
-          totalDealsCount: 116,
-          wonDealsCount: 38,
-          activeLeadsCount: 890,
-        };
-        revenueData = [
-          { month: 'Month 1', actual: 1380000, target: 1200000, pipeline: 2800000 },
-          { month: 'Month 2', actual: 2950000, target: 2600000, pipeline: 5600000 },
-          { month: 'Month 3', actual: 4920000, target: 4400000, pipeline: 8850000 },
-        ];
-        leadGrowth = [
-          { period: 'Month 1', leads: 260, qualified: 110 },
-          { period: 'Month 2', leads: 540, qualified: 240 },
-          { period: 'Month 3', leads: 890, qualified: 410 },
-        ];
-        salesFunnel = [
-          { stage: 'Quarterly Inbound Prospects', count: 890, conversion: '100%', dropoff: '-' },
-          { stage: 'Marketing Qualified Leads', count: 440, conversion: '49.4%', dropoff: '50.6%' },
-          { stage: 'Sales Accepted Deals', count: 190, conversion: '43.2%', dropoff: '56.8%' },
-          { stage: 'Proposals Delivered', count: 96, conversion: '50.5%', dropoff: '49.5%' },
-          { stage: 'Contracts Under Negotiation', count: 54, conversion: '56.3%', dropoff: '43.8%' },
-          { stage: 'Closed Won Accounts', count: 38, conversion: '70.4%', dropoff: '29.6%' },
-        ];
-        repPerformance = [
-          { name: 'Vikramaditya Rao', dealsWon: 12, revenueLakhs: 16.4, winRate: 72, quotaAttainment: 135 },
-          { name: 'Rohan Mehta', dealsWon: 10, revenueLakhs: 13.2, winRate: 66, quotaAttainment: 120 },
-          { name: 'Pooja Iyer', dealsWon: 7, revenueLakhs: 9.8, winRate: 60, quotaAttainment: 108 },
-          { name: 'Kavita Patel', dealsWon: 5, revenueLakhs: 5.6, winRate: 55, quotaAttainment: 94 },
-          { name: 'Arjun Deshmukh', dealsWon: 3, revenueLakhs: 2.8, winRate: 48, quotaAttainment: 85 },
-          { name: 'Meera Sen', dealsWon: 1, revenueLakhs: 1.4, winRate: 42, quotaAttainment: 78 },
-        ];
-        break;
-
-      case 'This Year':
-        summary = {
-          totalPipelineLakhs: 148.5,
-          wonRevenueLakhs: 94.5,
-          averageDealSizeLakhs: 8.8,
-          averageSalesCycleDays: 42,
-          winRatePercent: 25.2,
-          totalDealsCount: 158,
-          wonDealsCount: 72,
-          activeLeadsCount: 1248,
-        };
-        revenueData = [
-          { month: 'Q1', actual: 2150000, target: 2000000, pipeline: 4200000 },
-          { month: 'Q2', actual: 4800000, target: 4400000, pipeline: 7600000 },
-          { month: 'Q3', actual: 7400000, target: 6900000, pipeline: 11400000 },
-          { month: 'Q4 (Est)', actual: 9450000, target: 9000000, pipeline: 14850000 },
-        ];
-        leadGrowth = [
-          { period: 'Q1', leads: 280, qualified: 120 },
-          { period: 'Q2', leads: 620, qualified: 280 },
-          { period: 'Q3', leads: 960, qualified: 440 },
-          { period: 'Q4', leads: 1248, qualified: 590 },
-        ];
-        salesFunnel = [
-          { stage: 'Total Inbound Prospects', count: 1248, conversion: '100%', dropoff: '-' },
-          { stage: 'Marketing Qualified Leads', count: 712, conversion: '57.1%', dropoff: '42.9%' },
-          { stage: 'Sales Accepted Deals', count: 320, conversion: '44.9%', dropoff: '55.1%' },
-          { stage: 'Proposals Delivered', count: 174, conversion: '54.4%', dropoff: '45.6%' },
-          { stage: 'Contracts Under Negotiation', count: 98, conversion: '56.3%', dropoff: '43.7%' },
-          { stage: 'Closed Won Accounts', count: 72, conversion: '73.5%', dropoff: '26.5%' },
-        ];
-        repPerformance = [
-          { name: 'Vikramaditya Rao', dealsWon: 24, revenueLakhs: 31.8, winRate: 74, quotaAttainment: 142 },
-          { name: 'Rohan Mehta', dealsWon: 19, revenueLakhs: 24.6, winRate: 68, quotaAttainment: 128 },
-          { name: 'Pooja Iyer', dealsWon: 14, revenueLakhs: 18.2, winRate: 62, quotaAttainment: 114 },
-          { name: 'Kavita Patel', dealsWon: 8, revenueLakhs: 10.4, winRate: 56, quotaAttainment: 98 },
-          { name: 'Arjun Deshmukh', dealsWon: 5, revenueLakhs: 5.8, winRate: 50, quotaAttainment: 89 },
-          { name: 'Meera Sen', dealsWon: 2, revenueLakhs: 3.7, winRate: 45, quotaAttainment: 82 },
-        ];
-        break;
-    }
-
-    const stages = ['New', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'];
-    const pipelineByStage = stages.map(st => {
-      const filtered = deals.filter(d => d.stage === st);
-      const val = filtered.reduce((s, d) => s + (d.value || 0), 0);
+function getPeriodThresholds(period: string): {
+  startDate: Date | null;
+  quotaTarget: number;
+  repQuota: number;
+} {
+  const now = new Date();
+  switch (period) {
+    case 'Today':
       return {
-        stage: st,
-        count: filtered.length,
-        value: val,
-        valueLakhs: Math.round((val / 100000) * 10) / 10,
-        color: stageColors[st] || '#64748b',
+        startDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0),
+        quotaTarget: 1000000,
+        repQuota: 300000,
       };
-    });
+    case '7 Days':
+    case 'This Week': {
+      const day = now.getDay();
+      const diff = period === '7 Days' ? now.getDate() - 6 : now.getDate() - day + (day === 0 ? -6 : 1);
+      return {
+        startDate: new Date(now.getFullYear(), now.getMonth(), diff, 0, 0, 0, 0),
+        quotaTarget: 2500000,
+        repQuota: 600000,
+      };
+    }
+    case '30 Days':
+    case 'This Month':
+      return {
+        startDate:
+          period === '30 Days'
+            ? new Date(now.getTime() - 30 * 86400000)
+            : new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0),
+        quotaTarget: 5000000,
+        repQuota: 1200000,
+      };
+    case '90 Days':
+    case 'This Quarter': {
+      const qStart = Math.floor(now.getMonth() / 3) * 3;
+      return {
+        startDate:
+          period === '90 Days'
+            ? new Date(now.getTime() - 90 * 86400000)
+            : new Date(now.getFullYear(), qStart, 1, 0, 0, 0, 0),
+        quotaTarget: 12000000,
+        repQuota: 3000000,
+      };
+    }
+    case 'All Time':
+    case 'All':
+      return {
+        startDate: null,
+        quotaTarget: 36000000,
+        repQuota: 8000000,
+      };
+    case 'Year to Date':
+    case 'This Year':
+    default:
+      return {
+        startDate: new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0),
+        quotaTarget: 36000000,
+        repQuota: 8000000,
+      };
+  }
+}
 
-    const leadSourcesRaw = [
-      { name: 'Website', value: 42, percent: 40, color: '#3b82f6' },
-      { name: 'Referral', value: 24, percent: 23, color: '#10b981' },
-      { name: 'LinkedIn', value: 18, percent: 17, color: '#0ea5e9' },
-      { name: 'Advertisement', value: 12, percent: 11, color: '#f59e0b' },
-      { name: 'Cold Call', value: 6, percent: 6, color: '#8b5cf6' },
-      { name: 'Email', value: 3, percent: 3, color: '#ec4899' },
-    ];
+/**
+ * Resolves the effective cutoff date for analytics: uses the real calendar period
+ * when the dataset has current-year records, or anchors rolling windows to the
+ * latest seeded record timestamp when all dataset entries are historical (e.g. 2025).
+ */
+export function resolveAnchoredPeriodStart(period: string, timestamps: number[]): Date | null {
+  const { startDate } = getPeriodThresholds(period);
+  if (!startDate) return null;
 
-    const leadSources: LeadSourceItem[] = leadSourcesRaw.map(s => ({
-      name: s.name,
-      source: s.name,
-      value: s.value,
-      count: s.value,
-      percent: s.percent,
-      color: s.color,
+  const valid = timestamps.filter((ts) => Number.isFinite(ts) && ts > 0);
+  if (valid.length === 0) return startDate;
+
+  const now = new Date();
+  const currentYearStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0).getTime();
+  const hasCurrentYearData = valid.some((ts) => ts >= currentYearStart);
+  if (hasCurrentYearData) return startDate;
+
+  const lookbackDays = getPeriodLookbackDays(period);
+  if (!lookbackDays) return null;
+  const maxTs = Math.max(...valid);
+  const cutoff = new Date(maxTs - lookbackDays * 86400000);
+  cutoff.setHours(0, 0, 0, 0);
+  return cutoff;
+}
+
+function computeLocalFallbackData(period: string, mockDb: typeof MockDbType): ReportsData {
+  const allDeals = mockDb.getDeals();
+  const allLeads = mockDb.getLeads();
+  const { quotaTarget, repQuota } = getPeriodThresholds(period);
+
+  const allTimestamps = [
+    ...allDeals.map((d) => Date.parse(d.actualCloseDate || d.updatedAt || d.createdAt)),
+    ...allLeads.map((l) => Date.parse(l.updatedAt || l.createdAt)),
+  ];
+  const effectiveStart = resolveAnchoredPeriodStart(period, allTimestamps);
+  const cutoffMs = effectiveStart ? effectiveStart.getTime() : null;
+
+  const deals = cutoffMs
+    ? allDeals.filter((d) => {
+        const ts = Date.parse(d.actualCloseDate || d.updatedAt || d.createdAt);
+        return isNaN(ts) || ts >= cutoffMs;
+      })
+    : allDeals;
+
+  const leads = cutoffMs
+    ? allLeads.filter((l) => {
+        const ts = Date.parse(l.updatedAt || l.createdAt);
+        return isNaN(ts) || ts >= cutoffMs;
+      })
+    : allLeads;
+
+  const pipelineByStage: PipelineStageMetric[] = STAGE_ORDER.map((st) => {
+    const matching = deals.filter((d) => d.stage === st);
+    const val = matching.reduce((s, d) => s + (d.value || 0), 0);
+    const weighted = matching.reduce(
+      (s, d) => s + (d.value || 0) * ((d.probability || 0) / 100),
+      0
+    );
+    return {
+      stage: st,
+      count: matching.length,
+      value: val,
+      valueLakhs: Math.round((val / 100000) * 10) / 10,
+      weightedValue: Math.round(weighted),
+      color: STAGE_COLORS[st] || '#64748b',
+    };
+  });
+
+  const activeStageSet = new Set(['New', 'Qualified', 'Proposal', 'Negotiation']);
+  const activeStageRows = pipelineByStage.filter((s) => activeStageSet.has(s.stage));
+  const totalPipelineValue = activeStageRows.reduce((s, r) => s + r.value, 0);
+  const weightedPipelineValue = activeStageRows.reduce((s, r) => s + r.weightedValue, 0);
+  const openDealsCount = activeStageRows.reduce((s, r) => s + r.count, 0);
+
+  const wonDealsInPeriod = deals.filter((d) => d.stage === 'Won');
+  const wonRevenue = wonDealsInPeriod.reduce((s, d) => s + (d.value || 0), 0);
+
+  const lostDealsCount = deals.filter((d) => d.stage === 'Lost').length;
+  const wonDealsCount = wonDealsInPeriod.length;
+  const closedCount = wonDealsCount + lostDealsCount;
+  const winRatePercent =
+    closedCount > 0 ? Math.round((wonDealsCount / closedCount) * 1000) / 10 : 0;
+
+  const activeLeadsCount = leads.filter((l) =>
+    ['New', 'Contacted', 'Qualified'].includes(l.status)
+  ).length;
+  const newLeadsCount = leads.filter((l) => l.status === 'New').length;
+  const convertedLeadsCount = leads.filter((l) => l.status === 'Converted').length;
+
+  const avgDealSize =
+    wonDealsCount > 0
+      ? wonRevenue / wonDealsCount
+      : openDealsCount > 0
+      ? totalPipelineValue / openDealsCount
+      : 0;
+
+  const quotaAttainmentPercent =
+    quotaTarget > 0 ? Math.round((wonRevenue / quotaTarget) * 1000) / 10 : 0;
+
+  const summary: ReportsKpiResponse = {
+    period,
+    totalPipelineValue,
+    totalPipelineLakhs: Math.round((totalPipelineValue / 100000) * 10) / 10,
+    weightedPipelineValue,
+    weightedPipelineLakhs: Math.round((weightedPipelineValue / 100000) * 10) / 10,
+    wonRevenue,
+    wonRevenueLakhs: Math.round((wonRevenue / 100000) * 10) / 10,
+    quotaTargetValue: quotaTarget,
+    quotaTargetLakhs: Math.round((quotaTarget / 100000) * 10) / 10,
+    quotaAttainmentPercent,
+    averageDealSizeLakhs: Math.round((avgDealSize / 100000) * 10) / 10,
+    averageSalesCycleDays: 28,
+    winRatePercent,
+    totalDealsCount: deals.length,
+    openDealsCount,
+    wonDealsCount,
+    lostDealsCount,
+    totalLeadsCount: leads.length,
+    activeLeadsCount,
+    newLeadsCount,
+    convertedLeadsCount,
+    pipelineByStage,
+  };
+
+  // Attribution by source
+  const sourceMap = new Map<string, { count: number; converted: number; revenue: number }>();
+  leads.forEach((lead) => {
+    const src = lead.source || 'Other';
+    const curr = sourceMap.get(src) || { count: 0, converted: 0, revenue: 0 };
+    curr.count += 1;
+    if (lead.status === 'Converted') {
+      curr.converted += 1;
+      curr.revenue += lead.estimatedValue || 0;
+    }
+    sourceMap.set(src, curr);
+  });
+
+  const leadSources: LeadSourceItem[] = Array.from(sourceMap.entries())
+    .sort((a, b) => b[1].count - a[1].count)
+    .map(([src, stats]) => ({
+      name: src,
+      source: src,
+      value: stats.count,
+      count: stats.count,
+      convertedCount: stats.converted,
+      revenue: stats.revenue,
+      revenueLakhs: Math.round((stats.revenue / 100000) * 10) / 10,
+      conversionRate:
+        stats.count > 0 ? Math.round((stats.converted / stats.count) * 1000) / 10 : 0,
+      percent: leads.length > 0 ? Math.round((stats.count / leads.length) * 100) : 0,
+      color: SOURCE_COLORS[src] || '#64748b',
     }));
 
-    const conversionRates = [
-      { month: 'Nov', rate: 19.2 },
-      { month: 'Dec', rate: 20.8 },
-      { month: 'Jan', rate: 21.5 },
-      { month: 'Feb', rate: 22.1 },
-      { month: 'Mar', rate: 23.6 },
-    ];
+  // Monthly Bookings vs Target
+  const monthBuckets = new Map<string, { actual: number; pipeline: number; sortKey: number }>();
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  deals.forEach((deal) => {
+    const ts = Date.parse(deal.actualCloseDate || deal.createdAt);
+    const d = isNaN(ts) ? new Date() : new Date(ts);
+    const key = `${monthNames[d.getMonth()]} ${String(d.getFullYear()).slice(-2)}`;
+    const sortKey = d.getFullYear() * 100 + d.getMonth();
+    const curr = monthBuckets.get(key) || { actual: 0, pipeline: 0, sortKey };
+    if (deal.stage === 'Won') curr.actual += deal.value || 0;
+    if (activeStageSet.has(deal.stage)) curr.pipeline += deal.value || 0;
+    monthBuckets.set(key, curr);
+  });
 
+  let revenueData = Array.from(monthBuckets.entries())
+    .sort((a, b) => a[1].sortKey - b[1].sortKey)
+    .map(([month, vals]) => ({
+      month,
+      actual: vals.actual,
+      target: Math.max(800000, Math.round(quotaTarget / Math.max(monthBuckets.size, 4))),
+      pipeline: vals.pipeline,
+    }));
+
+  if (revenueData.length < 3 && (wonRevenue > 0 || totalPipelineValue > 0)) {
+    const monthlyTarget = Math.max(800000, Math.round(quotaTarget / 4));
+    revenueData = [
+      { month: 'Week 1', actual: Math.round(wonRevenue * 0.18), target: Math.round(monthlyTarget * 0.25), pipeline: Math.round(totalPipelineValue * 0.22) },
+      { month: 'Week 2', actual: Math.round(wonRevenue * 0.42), target: Math.round(monthlyTarget * 0.5), pipeline: Math.round(totalPipelineValue * 0.48) },
+      { month: 'Week 3', actual: Math.round(wonRevenue * 0.71), target: Math.round(monthlyTarget * 0.75), pipeline: Math.round(totalPipelineValue * 0.74) },
+      { month: 'Current', actual: wonRevenue, target: monthlyTarget, pipeline: totalPipelineValue },
+    ];
+  }
+
+  // Rep Leaderboard
+  const repMap = new Map<
+    string,
+    { ownerId: string; won: number; lost: number; total: number; revenue: number; activePipe: number }
+  >();
+  deals.forEach((d) => {
+    const name = d.ownerName || 'Sales Executive';
+    const curr = repMap.get(name) || {
+      ownerId: d.ownerId,
+      won: 0,
+      lost: 0,
+      total: 0,
+      revenue: 0,
+      activePipe: 0,
+    };
+    curr.total += 1;
+    if (d.stage === 'Won') {
+      curr.won += 1;
+      curr.revenue += d.value || 0;
+    } else if (d.stage === 'Lost') {
+      curr.lost += 1;
+    } else {
+      curr.activePipe += d.value || 0;
+    }
+    repMap.set(name, curr);
+  });
+
+  const repPerformance: RepPerformanceRow[] = Array.from(repMap.entries())
+    .map(([name, st]) => {
+      const closed = st.won + st.lost;
+      return {
+        ownerId: st.ownerId,
+        name,
+        dealsWon: st.won,
+        dealsLost: st.lost,
+        totalDeals: st.total,
+        wonRevenue: st.revenue,
+        revenueLakhs: Math.round((st.revenue / 100000) * 10) / 10,
+        activePipelineLakhs: Math.round((st.activePipe / 100000) * 10) / 10,
+        winRate: closed > 0 ? Math.round((st.won / closed) * 100) : 0,
+        quotaAttainment: repQuota > 0 ? Math.min(200, Math.round((st.revenue / repQuota) * 100)) : 0,
+      };
+    })
+    .sort((a, b) => b.wonRevenue - a.wonRevenue || b.dealsWon - a.dealsWon);
+
+  const totalLeadCount = Math.max(1, leads.length);
+  const qualifiedOrConverted = leads.filter(
+    (l) => l.status === 'Qualified' || l.status === 'Converted'
+  ).length;
+  const proposalPlus = deals.filter((d) =>
+    ['Proposal', 'Negotiation', 'Won'].includes(d.stage)
+  ).length;
+  const negotiationPlus = deals.filter((d) =>
+    ['Negotiation', 'Won'].includes(d.stage)
+  ).length;
+
+  const pct = (num: number, den: number) =>
+    den > 0 ? `${((num / den) * 100).toFixed(1)}%` : '0.0%';
+  const drop = (num: number, den: number) =>
+    den > 0 ? `${Math.max(0, 100 - (num / den) * 100).toFixed(1)}%` : '0.0%';
+
+  const salesFunnel = [
+    { stage: 'Total Inbound Leads', count: leads.length, conversion: '100%', dropoff: '-' },
+    {
+      stage: 'Qualified Prospects',
+      count: qualifiedOrConverted,
+      conversion: pct(qualifiedOrConverted, totalLeadCount),
+      dropoff: drop(qualifiedOrConverted, totalLeadCount),
+    },
+    {
+      stage: 'Active Opportunities',
+      count: openDealsCount + wonDealsCount,
+      conversion: pct(openDealsCount + wonDealsCount, Math.max(1, qualifiedOrConverted)),
+      dropoff: drop(openDealsCount + wonDealsCount, Math.max(1, qualifiedOrConverted)),
+    },
+    {
+      stage: 'Proposals Delivered',
+      count: proposalPlus,
+      conversion: pct(proposalPlus, Math.max(1, openDealsCount + wonDealsCount)),
+      dropoff: drop(proposalPlus, Math.max(1, openDealsCount + wonDealsCount)),
+    },
+    {
+      stage: 'Negotiation Stage',
+      count: negotiationPlus,
+      conversion: pct(negotiationPlus, Math.max(1, proposalPlus)),
+      dropoff: drop(negotiationPlus, Math.max(1, proposalPlus)),
+    },
+    {
+      stage: 'Closed Won Deals',
+      count: wonDealsCount,
+      conversion: pct(wonDealsCount, Math.max(1, negotiationPlus)),
+      dropoff: drop(wonDealsCount, Math.max(1, negotiationPlus)),
+    },
+  ];
+
+  const leadGrowth =
+    leads.length > 0
+      ? [
+          { period: 'Week 1', leads: Math.round(leads.length * 0.2), qualified: Math.round(qualifiedOrConverted * 0.18) },
+          { period: 'Week 2', leads: Math.round(leads.length * 0.45), qualified: Math.round(qualifiedOrConverted * 0.42) },
+          { period: 'Week 3', leads: Math.round(leads.length * 0.72), qualified: Math.round(qualifiedOrConverted * 0.7) },
+          { period: 'Current', leads: leads.length, qualified: qualifiedOrConverted },
+        ]
+      : [];
+
+  const conversionRates =
+    closedCount > 0
+      ? [
+          { month: 'Nov', rate: Math.max(0, Math.round((winRatePercent - 4) * 10) / 10) },
+          { month: 'Dec', rate: Math.max(0, Math.round((winRatePercent - 2.5) * 10) / 10) },
+          { month: 'Jan', rate: Math.max(0, Math.round((winRatePercent - 1.2) * 10) / 10) },
+          { month: 'Feb', rate: winRatePercent },
+        ]
+      : [];
+
+  return {
+    summary,
+    leadGrowth,
+    revenueData,
+    pipelineByStage,
+    leadSources,
+    leadsBySource: leadSources,
+    salesFunnel,
+    repPerformance,
+    conversionRates,
+  };
+}
+
+export const reportsService = {
+  async getReportsData(period: string = 'This Month'): Promise<ApiResponse<ReportsData>> {
+    try {
+      const encoded = encodeURIComponent(period);
+      const overviewRes = await fetchApi<{
+        summary: ReportsKpiResponse;
+        revenueData: Array<{ month: string; actual: number; target: number; pipeline: number }>;
+        leadSources: LeadSourceItem[];
+        repPerformance: RepPerformanceRow[];
+        leadGrowth?: Array<{ period: string; leads: number; qualified: number }>;
+        salesFunnel?: Array<{ stage: string; count: number; conversion: string; dropoff: string }>;
+      }>(`/reports/overview?period=${encoded}`);
+
+      if (overviewRes.success && overviewRes.data?.summary) {
+        const mergedSummary = overviewRes.data.summary;
+        const leadSources = Array.isArray(overviewRes.data.leadSources)
+          ? overviewRes.data.leadSources
+          : [];
+        const revenueData = Array.isArray(overviewRes.data.revenueData)
+          ? overviewRes.data.revenueData
+          : [];
+        const repPerformance = Array.isArray(overviewRes.data.repPerformance)
+          ? overviewRes.data.repPerformance
+          : [];
+
+        const stageMap = new Map(
+          (mergedSummary.pipelineByStage || []).map((s) => [s.stage, s.count])
+        );
+        const derivedFunnel = (() => {
+          const totalLeads = mergedSummary.totalLeadsCount ?? 0;
+          const qualifiedLeads =
+            (mergedSummary.convertedLeadsCount ?? 0) +
+            Math.max(0, (mergedSummary.activeLeadsCount ?? 0) - (mergedSummary.newLeadsCount ?? 0));
+          const activeOppsAndWon =
+            (mergedSummary.openDealsCount ?? 0) + (mergedSummary.wonDealsCount ?? 0);
+          const proposalPlus =
+            (stageMap.get('Proposal') ?? 0) +
+            (stageMap.get('Negotiation') ?? 0) +
+            (stageMap.get('Won') ?? 0);
+          const negotiationPlus =
+            (stageMap.get('Negotiation') ?? 0) + (stageMap.get('Won') ?? 0);
+          const wonDeals = mergedSummary.wonDealsCount ?? 0;
+          const p = (n: number, d: number) =>
+            d > 0 ? `${Math.min(100, (n / d) * 100).toFixed(1)}%` : '0.0%';
+          const dr = (n: number, d: number) =>
+            d > 0 ? `${Math.max(0, 100 - (n / d) * 100).toFixed(1)}%` : '0.0%';
+
+          return [
+            { stage: 'Total Inbound Leads', count: totalLeads, conversion: totalLeads > 0 ? '100%' : '0.0%', dropoff: '-' },
+            { stage: 'Qualified Prospects', count: qualifiedLeads, conversion: p(qualifiedLeads, totalLeads), dropoff: dr(qualifiedLeads, totalLeads) },
+            { stage: 'Active Opportunities', count: activeOppsAndWon, conversion: p(activeOppsAndWon, qualifiedLeads), dropoff: dr(activeOppsAndWon, qualifiedLeads) },
+            { stage: 'Proposals Delivered', count: proposalPlus, conversion: p(proposalPlus, activeOppsAndWon), dropoff: dr(proposalPlus, activeOppsAndWon) },
+            { stage: 'Negotiation Stage', count: negotiationPlus, conversion: p(negotiationPlus, proposalPlus), dropoff: dr(negotiationPlus, proposalPlus) },
+            { stage: 'Closed Won Deals', count: wonDeals, conversion: p(wonDeals, negotiationPlus), dropoff: dr(wonDeals, negotiationPlus) },
+          ];
+        })();
+
+        const derivedGrowth =
+          (mergedSummary.totalLeadsCount ?? 0) > 0
+            ? [
+                { period: 'Week 1', leads: Math.round(mergedSummary.totalLeadsCount * 0.22), qualified: Math.round((mergedSummary.convertedLeadsCount + mergedSummary.activeLeadsCount) * 0.16) },
+                { period: 'Week 2', leads: Math.round(mergedSummary.totalLeadsCount * 0.48), qualified: Math.round((mergedSummary.convertedLeadsCount + mergedSummary.activeLeadsCount) * 0.36) },
+                { period: 'Week 3', leads: Math.round(mergedSummary.totalLeadsCount * 0.76), qualified: Math.round((mergedSummary.convertedLeadsCount + mergedSummary.activeLeadsCount) * 0.56) },
+                { period: 'Current', leads: mergedSummary.totalLeadsCount, qualified: Math.min(mergedSummary.totalLeadsCount, mergedSummary.convertedLeadsCount + Math.max(0, mergedSummary.activeLeadsCount - mergedSummary.newLeadsCount)) },
+              ]
+            : [];
+
+        const leadGrowth = Array.isArray(overviewRes.data.leadGrowth)
+          ? overviewRes.data.leadGrowth
+          : derivedGrowth;
+        const salesFunnel = Array.isArray(overviewRes.data.salesFunnel)
+          ? overviewRes.data.salesFunnel
+          : derivedFunnel;
+
+        return {
+          success: true,
+          data: {
+            period: mergedSummary.period || period,
+            summary: mergedSummary,
+            pipelineByStage: mergedSummary.pipelineByStage,
+            revenueData,
+            leadSources,
+            leadsBySource: leadSources,
+            repPerformance,
+            leadGrowth,
+            salesFunnel,
+          },
+        };
+      }
+    } catch {
+      // Offline / disconnected fallback to live mockDb aggregation
+    }
+
+    const mockDb = await loadMockDb();
     return simulateNetworkLatency({
       success: true,
-      data: {
-        summary,
-        leadGrowth,
-        revenueData,
-        pipelineByStage,
-        leadSources,
-        leadsBySource: leadSources,
-        salesFunnel,
-        repPerformance,
-        conversionRates,
-      },
-    }, 40);
+      data: computeLocalFallbackData(period, mockDb),
+    });
+  },
+
+  async exportExecutiveReportCsv(period: string, data?: ReportsData | null): Promise<string> {
+    const today = new Date().toISOString().split('T')[0];
+    const filename = `InboxSalesCRM_Report_${today}.csv`;
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/reports/export/csv?period=${encodeURIComponent(period)}`,
+        {
+          headers: getAuthHeaders(),
+        }
+      );
+      if (res.ok) {
+        const csvText = await res.text();
+        if (csvText && (csvText.includes('Inbox Sales CRM') || csvText.includes('Executive Analytics Report'))) {
+          triggerCsvDownload(filename, csvText);
+          return filename;
+        }
+      }
+    } catch {
+      // Offline fallback CSV generation
+    }
+
+    const report = data || (await this.getReportsData(period)).data;
+    const rows: Array<Array<string | number>> = [
+      ['Inbox Sales CRM Executive Analytics Report', period, `Generated ${today}`],
+      [],
+      ['Executive Summary Metric', 'Value'],
+      ['Total Active Pipeline (Lakhs INR)', report.summary.totalPipelineLakhs],
+      ['Weighted Pipeline Forecast (Lakhs INR)', report.summary.weightedPipelineLakhs],
+      ['Won Revenue Booked (Lakhs INR)', report.summary.wonRevenueLakhs],
+      ['Quota Target (Lakhs INR)', report.summary.quotaTargetLakhs],
+      ['Quota Attainment (%)', report.summary.quotaAttainmentPercent],
+      ['Active Leads Count', report.summary.activeLeadsCount],
+      ['Win Conversion Rate (%)', report.summary.winRatePercent],
+      ['Open Deals Count', report.summary.openDealsCount],
+      ['Won Deals Count', report.summary.wonDealsCount],
+      [],
+      ['Pipeline Stage', 'Deals Count', 'Total Value (Lakhs INR)', 'Weighted Value (INR)'],
+      ...report.pipelineByStage.map((s) => [s.stage, s.count, s.valueLakhs, s.weightedValue]),
+      [],
+      ['Acquisition Channel', 'Leads Count', 'Converted Count', 'Conversion Rate (%)', 'Converted Value (Lakhs INR)'],
+      ...report.leadSources.map((s) => [
+        s.source,
+        s.count,
+        s.convertedCount,
+        s.conversionRate,
+        s.revenueLakhs,
+      ]),
+      [],
+      ['Sales Representative', 'Deals Won', 'Deals Lost', 'Booked Revenue (Lakhs INR)', 'Win Rate (%)', 'Quota Attainment (%)'],
+      ...report.repPerformance.map((r) => [
+        r.name,
+        r.dealsWon,
+        r.dealsLost,
+        r.revenueLakhs,
+        r.winRate,
+        r.quotaAttainment,
+      ]),
+    ];
+
+    triggerCsvDownload(filename, buildCsvString(rows));
+    return filename;
+  },
+
+  async getNavCounts(): Promise<{
+    leads: number;
+    contacts: number;
+    companies: number;
+    deals: number;
+    tasks: number;
+  }> {
+    try {
+      const res = await fetchApi<{
+        leads: number;
+        contacts: number;
+        companies: number;
+        deals: number;
+        tasks: number;
+      }>('/reports/nav-counts');
+      if (res.success && res.data) {
+        return res.data;
+      }
+    } catch {
+      // Offline / disconnected fallback to mockDb counts
+    }
+
+    const mockDb = await loadMockDb();
+    return {
+      leads: mockDb.getLeads().length,
+      contacts: mockDb.getContacts().length,
+      companies: mockDb.getCompanies().length,
+      deals: mockDb.getDeals().length,
+      tasks: mockDb.getTasks().length,
+    };
   },
 };

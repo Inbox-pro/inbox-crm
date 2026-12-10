@@ -1,15 +1,6 @@
-import bcrypt from 'bcryptjs';
-import { isDbConnected } from './connection';
-import {
-  User,
-  Organization,
-  Lead,
-  Deal,
-  Contact,
-  Company,
-  Task,
-  Activity,
-} from '../models';
+import { getDb, isDbConnected } from './connection';
+import { hashPasswordSync } from '../utils/passwordHash';
+import { resolveEffectiveRole } from '../config';
 
 import { MOCK_USERS } from '../../src/mock/users';
 import { MOCK_ORGANIZATIONS } from '../../src/mock/settings';
@@ -19,37 +10,133 @@ import { MOCK_CONTACTS } from '../../src/mock/contacts';
 import { MOCK_COMPANIES } from '../../src/mock/companies';
 import { MOCK_TASKS } from '../../src/mock/tasks';
 import { MOCK_ACTIVITIES } from '../../src/mock/activities';
+import { MULTI_TENANT_MOCK_ADDITIONS } from '../../src/mock/multiTenantData';
+
+async function insertTenantDatasets(onlyMissingTenants: boolean): Promise<void> {
+  if (!onlyMissingTenants) return;
+  const prisma = getDb();
+
+  const extraOrgs = MOCK_ORGANIZATIONS.filter((o) => o.id !== 'org_inbox_01').map((org) => ({
+    id: org.id,
+    name: org.name,
+    logo: org.logo,
+    industry: org.industry,
+    currency: org.currency,
+    currencySymbol: org.currencySymbol,
+    timezone: org.timezone,
+    plan: org.plan,
+  }));
+
+  if (extraOrgs.length > 0) {
+    await prisma.organization.createMany({ data: extraOrgs, skipDuplicates: true });
+  }
+
+  const [apexCount, starlightCount] = await Promise.all([
+    prisma.company.count({ where: { organizationId: 'org_apex_02' } }),
+    prisma.company.count({ where: { organizationId: 'org_starlight_03' } }),
+  ]);
+
+  if (apexCount > 0 && starlightCount > 0) {
+    return;
+  }
+
+  const targetTenantIds: string[] = [];
+  if (apexCount === 0) targetTenantIds.push('org_apex_02');
+  if (starlightCount === 0) targetTenantIds.push('org_starlight_03');
+
+  const byTenant = <T extends { organizationId?: string; createdAt?: unknown; updatedAt?: unknown }>(
+    items: T[]
+  ) =>
+    items
+      .filter((item) => item.organizationId && targetTenantIds.includes(item.organizationId))
+      .map((item) => ({
+        ...item,
+        ...(item.createdAt ? { createdAt: new Date(String(item.createdAt)) } : {}),
+        ...(item.updatedAt ? { updatedAt: new Date(String(item.updatedAt)) } : {}),
+      }));
+
+  const extraUsers = byTenant(MULTI_TENANT_MOCK_ADDITIONS.users).map((u) => ({
+    id: u.id,
+    organizationId: u.organizationId,
+    name: u.name,
+    email: u.email.toLowerCase(),
+    passwordHash: hashPasswordSync('demo1234'),
+    role: u.role,
+    department: u.department,
+    phone: u.phone,
+    avatarUrl: u.avatarUrl,
+    status: u.status,
+  }));
+  const extraCompanies = byTenant(MULTI_TENANT_MOCK_ADDITIONS.companies);
+  const extraContacts = byTenant(MULTI_TENANT_MOCK_ADDITIONS.contacts).map((cnt: any) => ({
+    id: cnt.id,
+    organizationId: cnt.organizationId,
+    name: cnt.name,
+    email: cnt.email,
+    phone: cnt.phone,
+    companyId: cnt.companyId,
+    companyName: cnt.companyName,
+    jobTitle: cnt.jobTitle,
+    location: cnt.location,
+    ownerId: cnt.ownerId,
+    ownerName: cnt.ownerName,
+    status: cnt.status,
+    avatarUrl: cnt.avatarUrl,
+    linkedin: cnt.linkedin || cnt.linkedinUrl,
+    twitter: cnt.twitter,
+    notes: cnt.notes,
+    ...(cnt.createdAt ? { createdAt: cnt.createdAt } : {}),
+    ...(cnt.updatedAt ? { updatedAt: cnt.updatedAt } : {}),
+  }));
+  const extraLeads = byTenant(MULTI_TENANT_MOCK_ADDITIONS.leads);
+  const extraDeals = byTenant(MULTI_TENANT_MOCK_ADDITIONS.deals);
+  const extraTasks = byTenant(MULTI_TENANT_MOCK_ADDITIONS.tasks);
+  const extraActivities = byTenant(MULTI_TENANT_MOCK_ADDITIONS.activities);
+
+  if (extraUsers.length > 0) await prisma.user.createMany({ data: extraUsers, skipDuplicates: true });
+  if (extraCompanies.length > 0) await prisma.company.createMany({ data: extraCompanies as any, skipDuplicates: true });
+  if (extraContacts.length > 0) await prisma.contact.createMany({ data: extraContacts as any, skipDuplicates: true });
+  if (extraLeads.length > 0) await prisma.lead.createMany({ data: extraLeads as any, skipDuplicates: true });
+  if (extraDeals.length > 0) await prisma.deal.createMany({ data: extraDeals as any, skipDuplicates: true });
+  if (extraTasks.length > 0) await prisma.task.createMany({ data: extraTasks as any, skipDuplicates: true });
+  if (extraActivities.length > 0) await prisma.activity.createMany({ data: extraActivities as any, skipDuplicates: true });
+
+  console.log(`   ✓ Provisioned multi-tenant sample data for: ${targetTenantIds.join(', ')}`);
+}
 
 export async function seedDatabase(force: boolean = false): Promise<void> {
   if (!isDbConnected()) {
     return;
   }
 
+  const prisma = getDb();
+
   try {
-    const userCount = await User.countDocuments();
+    const userCount = await prisma.user.count();
+
     if (userCount > 0 && !force) {
-      console.log(`📦 MongoDB already populated (${userCount} users present). Skipping auto-seed.`);
+      await insertTenantDatasets(true);
+      console.log(`📦 PostgreSQL already populated (${userCount} users present). Checked multi-tenant datasets.`);
       return;
     }
 
-    console.log('🌱 Starting MongoDB dummy data seeding...');
+    console.log('🌱 Starting Prisma PostgreSQL dummy data seeding...');
 
     if (force) {
-      await Promise.all([
-        User.deleteMany({}),
-        Organization.deleteMany({}),
-        Lead.deleteMany({}),
-        Deal.deleteMany({}),
-        Contact.deleteMany({}),
-        Company.deleteMany({}),
-        Task.deleteMany({}),
-        Activity.deleteMany({}),
+      await prisma.$transaction([
+        prisma.activity.deleteMany(),
+        prisma.task.deleteMany(),
+        prisma.deal.deleteMany(),
+        prisma.lead.deleteMany(),
+        prisma.contact.deleteMany(),
+        prisma.company.deleteMany(),
+        prisma.user.deleteMany(),
+        prisma.organization.deleteMany(),
       ]);
-      console.log('🧹 Existing collections cleared for fresh seed.');
+      console.log('🧹 Existing tables cleared for fresh seed.');
     }
 
-    // 1. Seed Organizations
-    const orgs = MOCK_ORGANIZATIONS.map((org) => ({
+    const orgRows = MOCK_ORGANIZATIONS.map((org) => ({
       id: org.id,
       name: org.name,
       logo: org.logo,
@@ -59,34 +146,31 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       timezone: org.timezone,
       plan: org.plan,
     }));
-    await Organization.insertMany(orgs as any);
-    console.log(`   ✓ Seeded ${orgs.length} Organizations`);
+    await prisma.organization.createMany({ data: orgRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${orgRows.length} Organizations`);
 
-    // 2. Seed Users with bcrypt passwords
-    const usersWithHashes = MOCK_USERS.map((u) => {
-      let rawPass = 'demo1234';
+    const userRows = MOCK_USERS.map((u) => {
+      let rawPass = 'sales@inbox2025';
       if (u.role === 'Super Admin' || u.role === 'Admin') rawPass = 'admin@inbox2025';
       else if (u.role === 'Manager') rawPass = 'manager@inbox2025';
-      else rawPass = 'sales@inbox2025';
 
       return {
         id: u.id,
         organizationId: u.organizationId || 'org_inbox_01',
         name: u.name,
         email: u.email.toLowerCase(),
-        passwordHash: bcrypt.hashSync(rawPass, 10),
-        role: u.role,
+        passwordHash: hashPasswordSync(rawPass),
+        role: resolveEffectiveRole(u.email, u.role),
         department: u.department,
         phone: u.phone,
         avatarUrl: u.avatarUrl,
         status: u.status,
       };
     });
-    await User.insertMany(usersWithHashes as any);
-    console.log(`   ✓ Seeded ${usersWithHashes.length} Users with bcrypt password hashes`);
+    await prisma.user.createMany({ data: userRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${userRows.length} Users`);
 
-    // 3. Seed Companies
-    const companies = MOCK_COMPANIES.map((c) => ({
+    const companyRows = MOCK_COMPANIES.map((c) => ({
       id: c.id,
       organizationId: c.organizationId || 'org_inbox_01',
       name: c.name,
@@ -99,11 +183,10 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       status: c.status,
       notes: c.notes,
     }));
-    await Company.insertMany(companies as any);
-    console.log(`   ✓ Seeded ${companies.length} Companies`);
+    await prisma.company.createMany({ data: companyRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${companyRows.length} Companies`);
 
-    // 4. Seed Contacts
-    const contacts = MOCK_CONTACTS.map((cnt: any) => ({
+    const contactRows = MOCK_CONTACTS.map((cnt: any) => ({
       id: cnt.id,
       organizationId: cnt.organizationId || 'org_inbox_01',
       name: cnt.name,
@@ -117,11 +200,10 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       linkedin: cnt.linkedin || cnt.linkedinUrl,
       notes: cnt.notes,
     }));
-    await Contact.insertMany(contacts as any);
-    console.log(`   ✓ Seeded ${contacts.length} Contacts`);
+    await prisma.contact.createMany({ data: contactRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${contactRows.length} Contacts`);
 
-    // 5. Seed Leads
-    const leads = MOCK_LEADS.map((l) => ({
+    const leadRows = MOCK_LEADS.map((l) => ({
       id: l.id,
       organizationId: l.organizationId || 'org_inbox_01',
       name: l.name,
@@ -131,8 +213,8 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       source: l.source,
       status: l.status,
       leadScore: l.leadScore,
-      aiInsight: l.aiInsight,
-      scoreFactors: l.scoreFactors,
+      aiInsight: (l.aiInsight || undefined) as any,
+      scoreFactors: (l.scoreFactors || []) as any,
       ownerId: l.ownerId,
       ownerName: l.ownerName,
       estimatedValue: l.estimatedValue,
@@ -143,11 +225,10 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       convertedCompanyId: l.convertedCompanyId,
       convertedDealId: l.convertedDealId,
     }));
-    await Lead.insertMany(leads as any);
-    console.log(`   ✓ Seeded ${leads.length} Leads`);
+    await prisma.lead.createMany({ data: leadRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${leadRows.length} Leads`);
 
-    // 6. Seed Deals
-    const deals = MOCK_DEALS.map((d) => ({
+    const dealRows = MOCK_DEALS.map((d) => ({
       id: d.id,
       organizationId: d.organizationId || 'org_inbox_01',
       name: d.name,
@@ -163,11 +244,10 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       ownerName: d.ownerName,
       notes: d.notes,
     }));
-    await Deal.insertMany(deals as any);
-    console.log(`   ✓ Seeded ${deals.length} Deals`);
+    await prisma.deal.createMany({ data: dealRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${dealRows.length} Deals`);
 
-    // 7. Seed Tasks
-    const tasks = MOCK_TASKS.map((t: any) => ({
+    const taskRows = MOCK_TASKS.map((t: any) => ({
       id: t.id,
       organizationId: t.organizationId || 'org_inbox_01',
       title: t.title,
@@ -182,11 +262,10 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       relatedEntityName: t.relatedEntityName,
       completedAt: t.completedAt,
     }));
-    await Task.insertMany(tasks as any);
-    console.log(`   ✓ Seeded ${tasks.length} Tasks`);
+    await prisma.task.createMany({ data: taskRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${taskRows.length} Tasks`);
 
-    // 8. Seed Activities
-    const activities = MOCK_ACTIVITIES.map((a: any) => ({
+    const activityRows = MOCK_ACTIVITIES.map((a: any) => ({
       id: a.id,
       organizationId: a.organizationId || 'org_inbox_01',
       type: a.type,
@@ -199,11 +278,13 @@ export async function seedDatabase(force: boolean = false): Promise<void> {
       relatedEntityType: a.relatedEntityType,
       relatedEntityName: a.relatedEntityName,
     }));
-    await Activity.insertMany(activities as any);
-    console.log(`   ✓ Seeded ${activities.length} Activities`);
+    await prisma.activity.createMany({ data: activityRows, skipDuplicates: true });
+    console.log(`   ✓ Seeded ${activityRows.length} Activities`);
 
-    console.log('✅ Dummy data seeding complete! All mock entities inserted into MongoDB.\n');
+    await insertTenantDatasets(true);
+    console.log('✅ Dummy data seeding complete! All mock entities inserted into PostgreSQL via Prisma.\n');
   } catch (err) {
     console.error('Seeding error:', err);
+    throw err;
   }
 }

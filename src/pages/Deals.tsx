@@ -1,617 +1,709 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Kanban as KanbanIcon,
   List,
-  Filter,
-  DollarSign,
-  Calendar,
-  Building2,
-  ChevronRight,
-  TrendingUp,
-  MoreVertical,
-  Trash2,
-  Eye,
-  CheckCircle2,
-  RefreshCw,
+  Download,
 } from 'lucide-react';
-import { dealsService, DealFilterParams } from '../services/dealsService';
-import { Deal, DealStage } from '../types';
-import { StatusBadge } from '../components/common/StatusBadge';
-import { Avatar } from '../components/common/Avatar';
-import { SearchBar } from '../components/common/SearchBar';
-import { Drawer } from '../components/common/Drawer';
-import { Modal } from '../components/common/Modal';
+import {
+  dealsService,
+  DealDetail,
+  LossReason,
+} from '../services/dealsService';
+import { companiesService } from '../services/companiesService';
+import { CRM_DATA_CHANGED_EVENT } from '../services/api';
+import { contactsService } from '../services/contactsService';
+import { Deal, Company, Contact, DealStage } from '../types';
+import { useTeamUsers } from '../hooks/useTeamUsers';
+import { useDeleteConfirm } from '../hooks/useDeleteConfirm';
+import { useDebounce } from '../hooks/useDebounce';
+import { useUrlDeepLink } from '../hooks/useUrlDeepLink';
+import { PageHeader } from '../components/common/PageHeader';
+import { FilterToolbar } from '../components/common/FilterToolbar';
+import { CustomDateRangeInputs, DateRangeSelect } from '../components/common/DateRangeFilter';
+import { Pagination } from '../components/common/Pagination';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
-import { EmptyState } from '../components/common/EmptyState';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { DealWinCelebration } from '../components/deals/DealWinCelebration';
+import { DealLossModal } from '../components/deals/DealLossModal';
+import { DealFormModal, DealFormValues } from '../components/deals/DealFormModal';
+import { DealDetailDrawer } from '../components/deals/DealDetailDrawer';
+import { DealsKanbanBoard } from '../components/deals/DealsKanbanBoard';
+import { DealPipelineMetricsBar } from '../components/deals/DealPipelineMetricsBar';
+import { DealsTableView } from '../components/deals/DealsTableView';
+import {
+  PIPELINE_STAGES,
+  formatINR,
+  formatLakhs,
+  getClosingCountdown,
+  getDaysInStage,
+  getWeightedValue,
+} from '../components/deals/dealUtils';
+import { buildCsvString, triggerCsvDownload } from '../utils/csvExport';
 
-const STAGES: { id: DealStage; name: string; color: string; border: string }[] = [
-  { id: 'New', name: 'Discovery', color: 'bg-slate-500', border: 'border-slate-300 dark:border-slate-700' },
-  { id: 'Qualified', name: 'Qualified', color: 'bg-blue-500', border: 'border-blue-300 dark:border-blue-800' },
-  { id: 'Proposal', name: 'Proposal / RFP', color: 'bg-amber-500', border: 'border-amber-300 dark:border-amber-800' },
-  { id: 'Negotiation', name: 'Negotiation', color: 'bg-purple-500', border: 'border-purple-300 dark:border-purple-800' },
-  { id: 'Won', name: 'Closed Won', color: 'bg-emerald-500', border: 'border-emerald-300 dark:border-emerald-800' },
-  { id: 'Lost', name: 'Closed Lost', color: 'bg-rose-500', border: 'border-rose-300 dark:border-rose-800' },
-];
+type SortField = 'value' | 'expectedCloseDate' | 'probability';
 
 export const Deals: React.FC = () => {
   const { t, tStage } = useLanguage();
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
-
-  const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<DealStage | 'All'>('All');
-
-  const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
-  const [dealToDelete, setDealToDelete] = useState<string | null>(null);
-
-  // Drag and drop state
-  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
-
-  // New Deal Form State
-  const [newDeal, setNewDeal] = useState({
-    name: '',
-    companyName: '',
-    contactName: '',
-    value: 800000,
-    stage: 'Qualified' as DealStage,
-    expectedCloseDate: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-  });
-
   const { showToast } = useToast();
-  const { hasPermission } = useAuth();
+  const { hasPermission, currentUser, currentOrg } = useAuth();
+  const [searchParams] = useSearchParams();
+  const canDragDeals = Boolean(currentUser);
 
-  const fetchDeals = async () => {
-    setLoading(true);
+  const initialStage = (searchParams.get('stage') as DealStage) || 'All';
+  const initialOwnerId = searchParams.get('ownerId') || 'All';
+  const initialSearch = searchParams.get('search') || '';
+  const initialView =
+    searchParams.get('view') === 'table' || (initialStage !== 'All' && searchParams.get('view') !== 'kanban')
+      ? 'table'
+      : 'kanban';
+
+  const [deals, setDeals] = useState<Deal[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const owners = useTeamUsers();
+  const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<'kanban' | 'table'>(initialView);
+
+  // Filters & sorting
+  const [search, setSearch] = useState(initialSearch);
+  const debouncedSearch = useDebounce(search, 250);
+  const [stageFilter, setStageFilter] = useState<DealStage | 'All'>(initialStage);
+  const [ownerFilter, setOwnerFilter] = useState<string>(initialOwnerId);
+
+  useEffect(() => {
+    const paramStage = searchParams.get('stage');
+    const paramOwnerId = searchParams.get('ownerId');
+    const paramSearch = searchParams.get('search');
+    const paramView = searchParams.get('view');
+
+    if (paramStage) setStageFilter(paramStage as DealStage);
+    if (paramOwnerId) setOwnerFilter(paramOwnerId);
+    if (paramSearch !== null) setSearch(paramSearch);
+    if (paramView === 'table' || paramView === 'kanban') {
+      setViewMode(paramView);
+    } else if (paramStage && paramStage !== 'All') {
+      setViewMode('table');
+    }
+  }, [searchParams]);
+  const [dateRange, setDateRange] = useState<string>('All');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+  const [sortBy, setSortBy] = useState<SortField>('value');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Modals & Drawers
+  const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
+  const [dealDetail, setDealDetail] = useState<DealDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  const [formModalState, setFormModalState] = useState<{
+    isOpen: boolean;
+    mode: 'create' | 'edit';
+    deal: Deal | null;
+  }>({ isOpen: false, mode: 'create', deal: null });
+
+  const [lossModalDeal, setLossModalDeal] = useState<Deal | null>(null);
+  const [wonCelebration, setWonCelebration] = useState<{
+    name: string;
+    companyName: string;
+    value: number;
+  } | null>(null);
+
+  // Drag & Drop state
+  const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null);
+
+  const requestIdRef = useRef(0);
+  const skipNextSelfSyncRef = useRef(false);
+  const lastOrgIdRef = useRef<string | undefined>(currentOrg?.id);
+
+  useEffect(() => {
+    if (lastOrgIdRef.current !== currentOrg?.id) {
+      lastOrgIdRef.current = currentOrg?.id;
+      setDeals([]);
+      setCompanies([]);
+      setContacts([]);
+      setLoading(true);
+    }
+  }, [currentOrg?.id]);
+
+  const loadReferenceData = useCallback(async () => {
+    try {
+      const [compRes, contRes] = await Promise.all([
+        companiesService.getCompanies({ pageSize: 100 }),
+        contactsService.getContacts({ pageSize: 100 }),
+      ]);
+      setCompanies(compRes.data || []);
+      setContacts(contRes.data || []);
+    } catch {
+      // Optional dropdown enrichment; form allows custom entry fallback
+    }
+  }, [currentOrg?.id]);
+
+  const fetchDeals = useCallback(async (opts?: { silent?: boolean }) => {
+    const reqId = ++requestIdRef.current;
+    const isSilent = Boolean(opts?.silent);
+    if (!isSilent) {
+      setLoading(true);
+    }
     try {
       const res = await dealsService.getDeals({
-        search,
+        search: debouncedSearch,
         stage: stageFilter,
+        ownerId: ownerFilter,
+        dateRange,
+        startDate: dateRange === 'Custom' ? customStartDate : undefined,
+        endDate: dateRange === 'Custom' ? customEndDate : undefined,
+        sortBy,
+        sortOrder,
       });
-      setDeals(res.data);
+      if (reqId !== requestIdRef.current) return;
+      setDeals(res.data || []);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
       console.error(err);
-      showToast('Failed to load deals pipeline', 'error');
+      if (!isSilent) {
+        showToast('Failed to load deals pipeline', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!isSilent && reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [debouncedSearch, stageFilter, ownerFilter, dateRange, customStartDate, customEndDate, sortBy, sortOrder, currentOrg?.id, showToast]);
+
+  useEffect(() => {
+    if (formModalState.isOpen && (companies.length === 0 || contacts.length === 0)) {
+      loadReferenceData();
+    }
+  }, [formModalState.isOpen, companies.length, contacts.length, loadReferenceData]);
 
   useEffect(() => {
     fetchDeals();
-  }, [search, stageFilter]);
+  }, [fetchDeals]);
 
-  const handleStageChange = async (dealId: string, newStage: DealStage) => {
-    try {
-      await dealsService.updateDealStage(dealId, newStage);
-      setDeals(prev =>
-        prev.map(d => (d.id === dealId ? { ...d, stage: newStage } : d))
-      );
-      if (activeDeal && activeDeal.id === dealId) {
-        setActiveDeal(prev => (prev ? { ...prev, stage: newStage } : null));
+  useEffect(() => {
+    const onDataChanged = () => {
+      if (skipNextSelfSyncRef.current) {
+        skipNextSelfSyncRef.current = false;
+        return;
       }
-      showToast(`Deal moved to ${newStage}`);
+      void fetchDeals({ silent: true });
+    };
+    window.addEventListener(CRM_DATA_CHANGED_EVENT, onDataChanged);
+    return () => window.removeEventListener(CRM_DATA_CHANGED_EVENT, onDataChanged);
+  }, [fetchDeals]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch, stageFilter, ownerFilter, dateRange, customStartDate, customEndDate, sortBy, sortOrder, currentOrg?.id]);
+
+  // Auto-hide win celebration banner after 5.5s
+  useEffect(() => {
+    if (!wonCelebration) return;
+    const timer = setTimeout(() => setWonCelebration(null), 5500);
+    return () => clearTimeout(timer);
+  }, [wonCelebration]);
+
+  const openDealDetail = async (deal: Deal) => {
+    setActiveDeal(deal);
+    setDealDetail(null);
+    setIsDetailOpen(true);
+    setLoadingDetail(true);
+    try {
+      const res = await dealsService.getDealById(deal.id);
+      setDealDetail(res.data);
     } catch {
-      showToast('Failed to update stage', 'error');
+      // Fallback already handled via activeDeal
+    } finally {
+      setLoadingDetail(false);
     }
   };
 
-  const handleDragStart = (dealId: string) => {
-    setDraggedDealId(dealId);
-  };
+  useUrlDeepLink({
+    currentSearch: search,
+    onSearchParam: (val) => {
+      setSearch(val);
+      setCurrentPage(1);
+    },
+    onOpenId: async (openId) => {
+      try {
+        const res = await dealsService.getDealById(openId);
+        if (res.success && res.data) {
+          setActiveDeal(res.data);
+          setDealDetail(res.data);
+          setIsDetailOpen(true);
+        }
+      } catch {
+        // Fallback already handled if deal is missing
+      }
+    },
+  });
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
+  // Real-time revenue velocity metrics
+  const pipelineMetrics = useMemo(() => {
+    const activeDeals = deals.filter((d) => d.stage !== 'Won' && d.stage !== 'Lost');
+    const wonDeals = deals.filter((d) => d.stage === 'Won');
+    const lostDeals = deals.filter((d) => d.stage === 'Lost');
 
-  const handleDrop = (stage: DealStage) => {
-    if (!draggedDealId) return;
-    handleStageChange(draggedDealId, stage);
-    setDraggedDealId(null);
-  };
+    const activeTotal = activeDeals.reduce((sum, d) => sum + (d.value || 0), 0);
+    const weightedTotal = activeDeals.reduce((sum, d) => sum + getWeightedValue(d), 0);
+    const wonTotal = wonDeals.reduce((sum, d) => sum + (d.value || 0), 0);
+    const overdueCount = activeDeals.filter((d) => getClosingCountdown(d).isOverdue).length;
 
-  const handleCreateDeal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await dealsService.createDeal({
-        name: newDeal.name,
-        companyName: newDeal.companyName,
-        companyId: 'comp_1',
-        contactName: newDeal.contactName || 'Executive Contact',
-        value: Number(newDeal.value),
-        stage: newDeal.stage,
-        probability: newDeal.stage === 'Won' ? 100 : newDeal.stage === 'Negotiation' ? 80 : 40,
-        ownerId: 'usr_3',
-        ownerName: 'Vikramaditya Rao',
-        expectedCloseDate: newDeal.expectedCloseDate,
-      });
-      showToast('New deal created!');
-      setIsAddModalOpen(false);
-      setNewDeal({
-        name: '',
-        companyName: '',
-        contactName: '',
-        value: 800000,
-        stage: 'Qualified',
-        expectedCloseDate: new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      });
-      fetchDeals();
-    } catch {
-      showToast('Failed to create deal', 'error');
+    const closedCount = wonDeals.length + lostDeals.length;
+    const winRate = closedCount > 0 ? Math.round((wonDeals.length / closedCount) * 100) : 0;
+
+    return {
+      activeCount: activeDeals.length,
+      activeTotal,
+      weightedTotal,
+      wonTotal,
+      wonCount: wonDeals.length,
+      overdueCount,
+      winRate,
+    };
+  }, [deals]);
+
+  // Sort deals cleanly on client as well for instant UI consistency
+  const sortedDeals = useMemo(() => {
+    const copy = [...deals];
+    copy.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'value') {
+        cmp = (a.value || 0) - (b.value || 0);
+      } else if (sortBy === 'probability') {
+        cmp = (a.probability || 0) - (b.probability || 0);
+      } else {
+        cmp = (a.expectedCloseDate || '').localeCompare(b.expectedCloseDate || '');
+      }
+      return sortOrder === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [deals, sortBy, sortOrder]);
+
+  const totalDealPages = Math.max(1, Math.ceil(sortedDeals.length / pageSize));
+  const effectiveDealPage = Math.min(currentPage, totalDealPages);
+  const paginatedDeals = useMemo(() => {
+    const start = (effectiveDealPage - 1) * pageSize;
+    return sortedDeals.slice(start, start + pageSize);
+  }, [sortedDeals, effectiveDealPage, pageSize]);
+
+  const toggleSort = (field: SortField) => {
+    if (sortBy === field) {
+      setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(field);
+      setSortOrder(field === 'expectedCloseDate' ? 'asc' : 'desc');
     }
   };
 
-  const handleDeleteConfirmed = async () => {
-    if (!dealToDelete) return;
+  const applyDealUpdateLocally = (updated: Deal) => {
+    setDeals((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    if (activeDeal?.id === updated.id) {
+      setActiveDeal(updated);
+      setDealDetail((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+    }
+  };
+
+  const handleStageTransition = async (deal: Deal, targetStage: DealStage) => {
+    if (deal.stage === targetStage) return;
+
+    if (targetStage === 'Lost') {
+      setLossModalDeal(deal);
+      return;
+    }
+
+    const optimisticProb =
+      PIPELINE_STAGES.find((s) => s.id === targetStage)?.defaultProbability ?? deal.probability;
+    applyDealUpdateLocally({
+      ...deal,
+      stage: targetStage,
+      probability: optimisticProb,
+      stageUpdatedAt: new Date().toISOString(),
+    });
+
     try {
-      await dealsService.deleteDeal(dealToDelete);
+      skipNextSelfSyncRef.current = true;
+      const res = await dealsService.updateDealStage(deal.id, targetStage);
+      skipNextSelfSyncRef.current = false;
+      applyDealUpdateLocally(res.data);
+
+      if (targetStage === 'Won') {
+        setWonCelebration({
+          name: res.data.name,
+          companyName: res.data.companyName,
+          value: res.data.value,
+        });
+        showToast(`Deal "${res.data.name}" closed WON for ${formatINR(res.data.value)}!`);
+      } else {
+        showToast(`Deal moved to ${targetStage} (${res.data.probability}%)`);
+      }
+
+      if (isDetailOpen && activeDeal?.id === deal.id) {
+        const detailRes = await dealsService.getDealById(deal.id);
+        setDealDetail(detailRes.data);
+      }
+    } catch {
+      skipNextSelfSyncRef.current = false;
+      applyDealUpdateLocally(deal);
+      showToast('Failed to update deal stage', 'error');
+    }
+  };
+
+  const handleConfirmLost = async (dealId: string, reason: LossReason, notes?: string) => {
+    try {
+      skipNextSelfSyncRef.current = true;
+      const res = await dealsService.markDealLost(dealId, reason, notes);
+      skipNextSelfSyncRef.current = false;
+      applyDealUpdateLocally(res.data);
+      showToast(`Deal marked Closed Lost (${reason})`);
+      if (isDetailOpen && activeDeal?.id === dealId) {
+        const detailRes = await dealsService.getDealById(dealId);
+        setDealDetail(detailRes.data);
+      }
+    } catch {
+      skipNextSelfSyncRef.current = false;
+      showToast('Failed to mark deal as lost', 'error');
+    }
+  };
+
+  const handleSaveDealForm = async (values: DealFormValues) => {
+    try {
+      if (formModalState.mode === 'create') {
+        skipNextSelfSyncRef.current = true;
+        const res = await dealsService.createDeal(values);
+        skipNextSelfSyncRef.current = false;
+        showToast('New sales deal created!');
+        if (res.data.stage === 'Won') {
+          setWonCelebration({
+            name: res.data.name,
+            companyName: res.data.companyName,
+            value: res.data.value,
+          });
+        }
+        await fetchDeals({ silent: true });
+      } else if (formModalState.deal) {
+        skipNextSelfSyncRef.current = true;
+        const prevStage = formModalState.deal.stage;
+        const res = await dealsService.updateDeal(formModalState.deal.id, values);
+        skipNextSelfSyncRef.current = false;
+        applyDealUpdateLocally(res.data);
+        showToast('Deal updated successfully');
+        if (prevStage !== 'Won' && res.data.stage === 'Won') {
+          setWonCelebration({
+            name: res.data.name,
+            companyName: res.data.companyName,
+            value: res.data.value,
+          });
+        }
+        await fetchDeals({ silent: true });
+      }
+    } catch {
+      skipNextSelfSyncRef.current = false;
+      showToast(
+        formModalState.mode === 'create' ? 'Failed to create deal' : 'Failed to update deal',
+        'error'
+      );
+    }
+  };
+
+  const deleteConfirm = useDeleteConfirm<string>(async (id) => {
+    try {
+      skipNextSelfSyncRef.current = true;
+      await dealsService.deleteDeal(id);
+      skipNextSelfSyncRef.current = false;
       showToast('Deal deleted from pipeline');
-      setIsConfirmDeleteOpen(false);
-      setDealToDelete(null);
-      if (activeDeal?.id === dealToDelete) setIsDetailOpen(false);
-      fetchDeals();
+      if (activeDeal?.id === id) setIsDetailOpen(false);
+      setDeals((prev) => prev.filter((d) => d.id !== id));
     } catch {
+      skipNextSelfSyncRef.current = false;
       showToast('Error deleting deal', 'error');
     }
+  });
+
+  const handleDropOnColumn = (targetStage: DealStage, transferredDealId?: string) => {
+    setDragOverStage(null);
+    if (!canDragDeals) {
+      setDraggedDealId(null);
+      return;
+    }
+    const dealIdToMove = transferredDealId || draggedDealId;
+    if (!dealIdToMove) return;
+    const draggedDeal = deals.find((d) => d.id === dealIdToMove);
+    setDraggedDealId(null);
+    if (draggedDeal) {
+      handleStageTransition(draggedDeal, targetStage);
+    }
   };
 
-  // Stage metrics calculation
-  const getStageStats = (stage: DealStage) => {
-    const stageDeals = deals.filter(d => d.stage === stage);
-    const count = stageDeals.length;
-    const totalVal = stageDeals.reduce((acc, d) => acc + d.value, 0);
-    return {
-      count,
-      totalValLakhs: (totalVal / 100000).toFixed(1),
-      deals: stageDeals,
-    };
+  const handleExportDealsCsv = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const rows: Array<Array<string | number>> = [
+      [
+        'Deal Title',
+        'Company',
+        'Primary Contact',
+        'Stage',
+        'Value (INR)',
+        'Probability (%)',
+        'Weighted Value (INR)',
+        'Days in Stage',
+        'Expected Close Date',
+        'Owner',
+        'Loss Reason',
+      ],
+      ...sortedDeals.map((d) => [
+        d.name,
+        d.companyName,
+        d.contactName,
+        d.stage,
+        d.value,
+        d.probability,
+        getWeightedValue(d),
+        getDaysInStage(d),
+        d.expectedCloseDate,
+        d.ownerName,
+        d.lostReason || '',
+      ]),
+    ];
+    const filename = `InboxSalesCRM_Deals_${today}.csv`;
+    triggerCsvDownload(filename, buildCsvString(rows));
+    showToast(`Exported ${sortedDeals.length} deals to ${filename}`);
   };
 
   return (
     <div className="space-y-4">
+      <DealWinCelebration wonDeal={wonCelebration} onDismiss={() => setWonCelebration(null)} />
+
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {t('deals.title', 'Sales Pipeline & Kanban')}
-            </h1>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-              {deals.length} {t('common.details', 'opportunities')}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {t('deals.subtitle', 'Visualize deal velocity, stage progression, and revenue probability.')}
-          </p>
-        </div>
+      <PageHeader
+        title={t('deals.title', 'Sales Pipeline & Revenue Velocity')}
+        count={deals.length}
+        countLabel="deals"
+        subtitle={t('deals.subtitle', 'Drag deals across stages, forecast weighted revenue, and track close dates.')}
+        actions={
+          <>
+            <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('kanban')}
+                className={`p-1.5 px-2.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  viewMode === 'kanban'
+                    ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <KanbanIcon className="w-3.5 h-3.5" />
+                <span>{t('deals.kanban', 'Kanban')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 px-2.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  viewMode === 'table'
+                    ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>{t('deals.list', 'List')}</span>
+              </button>
+            </div>
 
-        <div className="flex items-center gap-2">
-          {/* View Toggle */}
-          <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 shadow-xs">
-            <button
-              type="button"
-              onClick={() => setViewMode('kanban')}
-              className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
-                viewMode === 'kanban'
-                  ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <KanbanIcon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('deals.kanban', 'Kanban')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`p-1.5 rounded-md text-xs font-medium flex items-center gap-1 transition-colors ${
-                viewMode === 'table'
-                  ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{t('deals.list', 'List')}</span>
-            </button>
-          </div>
+            {hasPermission('reports.export') && (
+              <button
+                type="button"
+                onClick={handleExportDealsCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg shadow-xs transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Export Deals CSV</span>
+              </button>
+            )}
 
-          {hasPermission('deals.create') && (
-            <button
-              id="btn-new-deal"
-              type="button"
-              onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t('deals.new_deal', 'Add Deal')}</span>
-            </button>
-          )}
-        </div>
-      </div>
+            {hasPermission('deals.create') && (
+              <button
+                id="btn-new-deal"
+                type="button"
+                onClick={() => setFormModalState({ isOpen: true, mode: 'create', deal: null })}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t('deals.new_deal', 'New Deal')}</span>
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {/* Real-time Revenue Velocity Metrics Bar */}
+      <DealPipelineMetricsBar metrics={pipelineMetrics} />
 
       {/* Filter Bar */}
-      <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex-1 min-w-[240px] max-w-sm">
-          <SearchBar value={search} onChange={setSearch} placeholder={t('common.search', 'Search deals, company, or contact...')} />
-        </div>
+      <FilterToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchScope="deal"
+        searchPlaceholder={t('common.search', 'Search deals, company, contact, or owner...')}
+        onRefresh={fetchDeals}
+        refreshTitle="Refresh pipeline"
+        filters={
+          <>
+            <select
+              aria-label="Filter by deal stage"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value as DealStage | 'All')}
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 font-medium"
+            >
+              <option value="All">All Stages</option>
+              {PIPELINE_STAGES.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {tStage(st.id)} ({st.defaultProbability}%)
+                </option>
+              ))}
+            </select>
 
-        <div className="flex items-center gap-2">
-          <select
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value as any)}
-            className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 font-medium"
-          >
-            <option value="All">{t('deals.all_stages', 'All Stages')}</option>
-            <option value="New">{tStage('New')}</option>
-            <option value="Qualified">{tStage('Qualified')}</option>
-            <option value="Proposal">{tStage('Proposal')}</option>
-            <option value="Negotiation">{tStage('Negotiation')}</option>
-            <option value="Won">{tStage('Won')}</option>
-            <option value="Lost">{tStage('Lost')}</option>
-          </select>
-          <button
-            type="button"
-            onClick={fetchDeals}
-            className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+            <select
+              aria-label="Filter by deal owner"
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-300 font-medium"
+            >
+              <option value="All">All Owners</option>
+              {owners.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
 
-      {/* KANBAN BOARD VIEW */}
-      {viewMode === 'kanban' ? (
-        <div className="overflow-x-auto pb-4">
-          <div className="flex gap-4 min-w-[1200px]">
-            {STAGES.map((col) => {
-              const { count, totalValLakhs, deals: stageDeals } = getStageStats(col.id);
+            <DateRangeSelect
+              value={dateRange}
+              onChange={setDateRange}
+              ariaLabel="Filter by close date window"
+            />
 
-              return (
-                <div
-                  key={col.id}
-                  onDragOver={handleDragOver}
-                  onDrop={() => handleDrop(col.id)}
-                  className={`flex-1 min-w-[220px] bg-slate-100/60 dark:bg-slate-900/40 rounded-xl p-3 border border-slate-200/80 dark:border-slate-800/80 flex flex-col max-h-[75vh]`}
-                >
-                  {/* Column Header */}
-                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-2.5 h-2.5 rounded-full ${col.color}`} />
-                      <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        {tStage(col.id)}
-                      </h3>
-                      <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                        {count}
-                      </span>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                      ₹{totalValLakhs}L
-                    </span>
-                  </div>
+            {dateRange === 'Custom' && (
+              <CustomDateRangeInputs
+                startDate={customStartDate}
+                endDate={customEndDate}
+                onStartChange={setCustomStartDate}
+                onEndChange={setCustomEndDate}
+                startAriaLabel="Filter deals from close date"
+                endAriaLabel="Filter deals to close date"
+              />
+            )}
+          </>
+        }
+      />
 
-                  {/* Deals Cards Container */}
-                  <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                    {stageDeals.length === 0 ? (
-                      <div className="text-center py-8 text-[11px] text-slate-400 border border-dashed border-slate-300 dark:border-slate-800 rounded-lg">
-                        Drop deals here
-                      </div>
-                    ) : (
-                      stageDeals.map((deal) => (
-                        <div
-                          key={deal.id}
-                          draggable
-                          onDragStart={() => handleDragStart(deal.id)}
-                          onClick={() => {
-                            setActiveDeal(deal);
-                            setIsDetailOpen(true);
-                          }}
-                          className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md hover:border-blue-400 dark:hover:border-blue-600 cursor-grab active:cursor-grabbing transition-all space-y-2 text-xs"
-                        >
-                          <div>
-                            <div className="flex items-start justify-between gap-1">
-                              <h4 className="font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                                {deal.name}
-                              </h4>
-                            </div>
-                            <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-1">
-                              <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
-                              <span className="truncate">{deal.companyName}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-1">
-                            <span className="font-bold text-sm text-slate-900 dark:text-white font-mono">
-                              ₹{(deal.value / 100000).toFixed(1)}L
-                            </span>
-                            <span
-                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded font-mono ${
-                                deal.probability >= 80
-                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                                  : deal.probability >= 50
-                                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                              }`}
-                            >
-                              {deal.probability}% Win
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[11px] text-slate-400">
-                            <div className="flex items-center gap-1">
-                              <Calendar className="w-3 h-3" />
-                              <span>{deal.expectedCloseDate}</span>
-                            </div>
-                            <Avatar name={deal.ownerName} size="xs" />
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+      {loading ? (
+        viewMode === 'kanban' ? (
+          <LoadingSkeleton count={4} type="cards" />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+            <LoadingSkeleton count={6} />
           </div>
-        </div>
+        )
+      ) : viewMode === 'kanban' ? (
+        <DealsKanbanBoard
+          deals={sortedDeals}
+          canUpdate={hasPermission('deals.update')}
+          canDrag={canDragDeals}
+          canStageMove={canDragDeals}
+          draggedDealId={draggedDealId}
+          dragOverStage={dragOverStage}
+          onSetDraggedDealId={setDraggedDealId}
+          onSetDragOverStage={setDragOverStage}
+          onDropOnColumn={handleDropOnColumn}
+          onOpenDealDetail={openDealDetail}
+          onEditDeal={(deal) => setFormModalState({ isOpen: true, mode: 'edit', deal })}
+          onStageTransition={handleStageTransition}
+        />
       ) : (
-        /* TABLE LIST VIEW */
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold">
-                  <th className="py-3 px-4">Opportunity</th>
-                  <th className="py-3 px-4">Company Account</th>
-                  <th className="py-3 px-4">Deal Value</th>
-                  <th className="py-3 px-4">Pipeline Stage</th>
-                  <th className="py-3 px-4">Win Probability</th>
-                  <th className="py-3 px-4">Close Date</th>
-                  <th className="py-3 px-4">Deal Owner</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {deals.map((deal) => (
-                  <tr
-                    key={deal.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    onClick={() => {
-                      setActiveDeal(deal);
-                      setIsDetailOpen(true);
-                    }}
-                  >
-                    <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 transition-colors">
-                        {deal.name}
-                      </p>
-                      <p className="text-slate-400 text-[11px]">{deal.contactName}</p>
-                    </td>
-                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">
-                      {deal.companyName}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                      ₹{(deal.value / 100000).toFixed(2)}L
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusBadge status={deal.stage} size="sm" />
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="font-semibold font-mono text-slate-700 dark:text-slate-300">
-                        {deal.probability}%
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-500 font-mono">
-                      {deal.expectedCloseDate}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <Avatar name={deal.ownerName} size="xs" />
-                        <span className="text-slate-700 dark:text-slate-300">{deal.ownerName}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveDeal(deal);
-                            setIsDetailOpen(true);
-                          }}
-                          className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-                        {hasPermission('deals.delete') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDealToDelete(deal.id);
-                              setIsConfirmDeleteOpen(true);
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DealsTableView
+          deals={paginatedDeals}
+          canUpdate={hasPermission('deals.update')}
+          canDelete={hasPermission('deals.delete')}
+          onToggleSort={toggleSort}
+          onOpenDealDetail={openDealDetail}
+          onEditDeal={(deal) => setFormModalState({ isOpen: true, mode: 'edit', deal })}
+          onDeleteDeal={(dealId) => {
+            deleteConfirm.requestDelete(dealId);
+          }}
+          footer={
+            <Pagination
+              currentPage={effectiveDealPage}
+              totalItems={sortedDeals.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+            />
+          }
+        />
       )}
 
       {/* Deal Detail Drawer */}
-      <Drawer
+      <DealDetailDrawer
+        deal={activeDeal}
+        detail={dealDetail}
+        loadingDetail={loadingDetail}
         isOpen={isDetailOpen}
+        canUpdate={hasPermission('deals.update')}
+        canDelete={hasPermission('deals.delete')}
         onClose={() => setIsDetailOpen(false)}
-        title={activeDeal ? activeDeal.name : 'Deal Details'}
-        width="lg"
-      >
-        {activeDeal && (
-          <div className="space-y-6 text-xs">
-            {/* Value Header */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-3">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400">Deal Value</span>
-                <p className="text-2xl font-bold font-mono text-slate-900 dark:text-white mt-0.5">
-                  ₹{(activeDeal.value / 100000).toFixed(2)} Lakhs
-                </p>
-                <p className="text-slate-500 mt-1">
-                  {activeDeal.companyName} • {activeDeal.contactName}
-                </p>
-              </div>
-              <StatusBadge status={activeDeal.stage} size="md" />
-            </div>
+        onStageSelect={handleStageTransition}
+        onEdit={(deal) => {
+          setIsDetailOpen(false);
+          setFormModalState({ isOpen: true, mode: 'edit', deal });
+        }}
+        onDelete={(dealId) => {
+          deleteConfirm.requestDelete(dealId);
+        }}
+      />
 
-            {/* Pipeline Stage Stepper */}
-            <div className="space-y-2">
-              <span className="font-bold text-slate-700 dark:text-slate-300">
-                {t('deals.advance_stage', 'Advance Pipeline Stage:')}
-              </span>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                {(['New', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'] as DealStage[]).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => handleStageChange(activeDeal.id, st)}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold text-center border transition-all ${
-                      activeDeal.stage === st
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {tStage(st)}
-                  </button>
-                ))}
-              </div>
-            </div>
+      {/* New / Edit Deal Modal */}
+      <DealFormModal
+        isOpen={formModalState.isOpen}
+        mode={formModalState.mode}
+        initialDeal={formModalState.deal}
+        companies={companies}
+        contacts={contacts}
+        owners={owners}
+        defaultOwner={currentUser}
+        onClose={() => setFormModalState({ isOpen: false, mode: 'create', deal: null })}
+        onSubmit={handleSaveDealForm}
+      />
 
-            {/* Key Properties */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <span className="text-slate-400 font-medium">Win Probability</span>
-                <p className="font-bold text-slate-900 dark:text-white font-mono mt-0.5">
-                  {activeDeal.probability}%
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-400 font-medium">Expected Closing Date</span>
-                <p className="font-bold text-slate-900 dark:text-white font-mono mt-0.5">
-                  {activeDeal.expectedCloseDate}
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-400 font-medium">Opportunity Owner</span>
-                <p className="font-semibold text-slate-900 dark:text-white mt-0.5">
-                  {activeDeal.ownerName}
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-400 font-medium">Opportunity ID</span>
-                <p className="font-mono text-slate-500 mt-0.5">{activeDeal.id}</p>
-              </div>
-            </div>
-          </div>
-        )}
-      </Drawer>
-
-      {/* Add Deal Modal */}
-      <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Add Sales Opportunity"
-        subtitle="Create a deal and place it into the pipeline."
-      >
-        <form onSubmit={handleCreateDeal} className="space-y-4 text-xs">
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Opportunity Name *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Enterprise Cloud Analytics Implementation"
-              value={newDeal.name}
-              onChange={e => setNewDeal({ ...newDeal, name: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Company / Organization *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Acme Corporation"
-              value={newDeal.companyName}
-              onChange={e => setNewDeal({ ...newDeal, companyName: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.deal_value', 'Deal Value (₹)')} *</label>
-              <input
-                type="number"
-                required
-                value={newDeal.value}
-                onChange={e => setNewDeal({ ...newDeal, value: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.initial_stage', 'Pipeline Stage')}</label>
-              <select
-                value={newDeal.stage}
-                onChange={e => setNewDeal({ ...newDeal, stage: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-              >
-                <option value="New">{tStage('New')}</option>
-                <option value="Qualified">{tStage('Qualified')}</option>
-                <option value="Proposal">{tStage('Proposal')}</option>
-                <option value="Negotiation">{tStage('Negotiation')}</option>
-                <option value="Won">{tStage('Won')}</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('modal.target_close_date', 'Target Close Date')}</label>
-            <input
-              type="date"
-              value={newDeal.expectedCloseDate}
-              onChange={e => setNewDeal({ ...newDeal, expectedCloseDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="px-4 py-2 font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
-            >
-              {t('modal.create_deal', 'Create Deal')}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {/* Loss Reason Modal */}
+      <DealLossModal
+        deal={lossModalDeal}
+        isOpen={Boolean(lossModalDeal)}
+        onClose={() => setLossModalDeal(null)}
+        onConfirmLost={handleConfirmLost}
+      />
 
       <ConfirmDialog
-        isOpen={isConfirmDeleteOpen}
-        onClose={() => setIsConfirmDeleteOpen(false)}
-        onConfirm={handleDeleteConfirmed}
+        isOpen={deleteConfirm.isOpen}
+        onClose={deleteConfirm.close}
+        onConfirm={deleteConfirm.confirm}
         title={t('common.delete', 'Delete Opportunity')}
-        message={t('deals.confirm_delete', 'Are you sure you want to permanently delete this deal from the sales pipeline?')}
+        message={t(
+          'deals.confirm_delete',
+          'Are you sure you want to permanently delete this deal from the sales pipeline?'
+        )}
         confirmLabel={t('common.delete', 'Delete')}
         isDestructive={true}
       />

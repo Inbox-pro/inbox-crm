@@ -3,7 +3,7 @@ import { Contact } from '../types';
 export const MOCK_CONTACTS: Contact[] = [
   {
     id: 'cnt_1',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Rajesh Kulkarni',
     companyId: 'comp_1',
     companyName: 'ABC Technologies',
@@ -22,7 +22,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_2',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Sunita Menon',
     companyId: 'comp_1',
     companyName: 'ABC Technologies',
@@ -41,7 +41,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_3',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Tariq Al-Mansoor',
     companyId: 'comp_2',
     companyName: 'Vertex Logistics Global',
@@ -59,7 +59,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_4',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Harish Sundaram',
     companyId: 'comp_3',
     companyName: 'Helios Clean Energy',
@@ -77,7 +77,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_5',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Shalini Aggarwal',
     companyId: 'comp_4',
     companyName: 'Quantum Health Systems',
@@ -95,7 +95,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_6',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Kunal Singhania',
     companyId: 'comp_5',
     companyName: 'NexaPay Solutions',
@@ -113,7 +113,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_7',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Devendra Joshi',
     companyId: 'comp_6',
     companyName: 'Stellar Precision Robotics',
@@ -131,7 +131,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_8',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Farhan Zaidi',
     companyId: 'comp_7',
     companyName: 'Aura Cloud Infrastructure',
@@ -149,7 +149,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_9',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Nisha Piramal',
     companyId: 'comp_8',
     companyName: 'Zenith Financial Advisory',
@@ -167,7 +167,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_10',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Venkat Raman',
     companyId: 'comp_9',
     companyName: 'PulseBio Therapeutics',
@@ -185,7 +185,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_11',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Gaurav Bhasin',
     companyId: 'comp_10',
     companyName: 'OmniRetail Omnichannel Labs',
@@ -203,7 +203,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_12',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Manoj Chettiar',
     companyId: 'comp_11',
     companyName: 'Cobalt Cyber Defense',
@@ -221,7 +221,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_13',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Bhavin Patel',
     companyId: 'comp_12',
     companyName: 'Terraform Agro Farms',
@@ -239,7 +239,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_14',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Aditya Chawla',
     companyId: 'comp_13',
     companyName: 'Skyline Urban Infra',
@@ -257,7 +257,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_15',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Captain George Varghese',
     companyId: 'comp_14',
     companyName: 'BlueWave Maritime Fleet',
@@ -275,7 +275,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_16',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Senthil Kumaran',
     companyId: 'comp_15',
     companyName: 'Vanguard Industrial Pumps',
@@ -293,7 +293,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_17',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Reena Talwar',
     companyId: 'comp_16',
     companyName: 'Prism Media Works',
@@ -311,7 +311,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_18',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Antonio Fernandes',
     companyId: 'comp_17',
     companyName: 'Crestview Hospitality Group',
@@ -329,7 +329,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_19',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Ashok Sundararajan',
     companyId: 'comp_18',
     companyName: 'Kore Semiconductor Labs',
@@ -347,7 +347,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_20',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Meenakshi Nanda',
     companyId: 'comp_19',
     companyName: 'Acuity Legal Advocates',
@@ -366,7 +366,7 @@ export const MOCK_CONTACTS: Contact[] = [
   // Additional 30 contacts across companies
   {
     id: 'cnt_21',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Vivek Srivastava',
     companyId: 'comp_20',
     companyName: 'SwiftDeliver Express',
@@ -383,7 +383,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_22',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Radhika Merchant-Sen',
     companyId: 'comp_21',
     companyName: 'Optima Insurance Brokers',
@@ -400,7 +400,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_23',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Hardik Trivedi',
     companyId: 'comp_22',
     companyName: 'GreenLeaf Packaging Tech',
@@ -417,7 +417,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_24',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Swati Balakrishnan',
     companyId: 'comp_23',
     companyName: 'Edify Learning EdTech',
@@ -434,7 +434,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_25',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Subhashish Mukherjee',
     companyId: 'comp_24',
     companyName: 'Titan Forge Steel Products',
@@ -451,7 +451,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_26',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Praveen Reddy',
     companyId: 'comp_25',
     companyName: 'Apex Diagnostic Labs',
@@ -468,7 +468,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_27',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Nitin Sawant',
     companyId: 'comp_26',
     companyName: 'Solace Pharma Formulations',
@@ -485,7 +485,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_28',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Air Commodore (Retd) K. N. Rao',
     companyId: 'comp_27',
     companyName: 'Hyperion Aerospace Components',
@@ -502,7 +502,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_29',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Lakshmi Narayanan',
     companyId: 'comp_28',
     companyName: 'Sterling Retail Hypermarkets',
@@ -519,7 +519,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_30',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Gaurav Sahni',
     companyId: 'comp_29',
     companyName: 'Lumina Energy Storage',
@@ -536,7 +536,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_31',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Pratibha Gokhale',
     companyId: 'comp_30',
     companyName: 'Falcon Infotech Solutions',
@@ -553,7 +553,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_32',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Amitabh Sen',
     companyId: 'comp_1',
     companyName: 'ABC Technologies',
@@ -570,7 +570,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_33',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Neha Kapoor',
     companyId: 'comp_2',
     companyName: 'Vertex Logistics Global',
@@ -587,7 +587,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_34',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Siddharth Varma',
     companyId: 'comp_3',
     companyName: 'Helios Clean Energy',
@@ -604,7 +604,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_35',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Tanvi Saxena',
     companyId: 'comp_4',
     companyName: 'Quantum Health Systems',
@@ -621,7 +621,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_36',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Abhishek Roy',
     companyId: 'comp_5',
     companyName: 'NexaPay Solutions',
@@ -638,7 +638,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_37',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Karan Mehra',
     companyId: 'comp_6',
     companyName: 'Stellar Precision Robotics',
@@ -655,7 +655,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_38',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Deepa Krishnan',
     companyId: 'comp_7',
     companyName: 'Aura Cloud Infrastructure',
@@ -672,7 +672,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_39',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Jayant Dalal',
     companyId: 'comp_8',
     companyName: 'Zenith Financial Advisory',
@@ -689,7 +689,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_40',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Dr. Anirudh Bose',
     companyId: 'comp_9',
     companyName: 'PulseBio Therapeutics',
@@ -706,7 +706,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_41',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Richa Chhabra',
     companyId: 'comp_10',
     companyName: 'OmniRetail Omnichannel Labs',
@@ -723,7 +723,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_42',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Samir Godbole',
     companyId: 'comp_11',
     companyName: 'Cobalt Cyber Defense',
@@ -740,7 +740,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_43',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Ketan Barot',
     companyId: 'comp_12',
     companyName: 'Terraform Agro Farms',
@@ -757,7 +757,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_44',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Ritu Dewan',
     companyId: 'comp_13',
     companyName: 'Skyline Urban Infra',
@@ -774,7 +774,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_45',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Naveen Jacob',
     companyId: 'comp_14',
     companyName: 'BlueWave Maritime Fleet',
@@ -791,7 +791,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_46',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'P. Balasubramanian',
     companyId: 'comp_15',
     companyName: 'Vanguard Industrial Pumps',
@@ -808,7 +808,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_47',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Aakash Bhatt',
     companyId: 'comp_16',
     companyName: 'Prism Media Works',
@@ -825,7 +825,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_48',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Maria D’Souza',
     companyId: 'comp_17',
     companyName: 'Crestview Hospitality Group',
@@ -842,7 +842,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_49',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'V. R. Raghuram',
     companyId: 'comp_18',
     companyName: 'Kore Semiconductor Labs',
@@ -859,7 +859,7 @@ export const MOCK_CONTACTS: Contact[] = [
   },
   {
     id: 'cnt_50',
-    organizationId: 'org_nexus_01',
+    organizationId: 'org_inbox_01',
     name: 'Suresh Lamba',
     companyId: 'comp_19',
     companyName: 'Acuity Legal Advocates',

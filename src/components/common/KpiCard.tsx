@@ -15,7 +15,7 @@ interface KpiCardProps {
   onClick?: () => void;
 }
 
-export const KpiCard: React.FC<KpiCardProps> = ({
+export const KpiCard: React.FC<KpiCardProps> = React.memo(({
   id,
   title,
   value,
@@ -35,12 +35,12 @@ export const KpiCard: React.FC<KpiCardProps> = ({
     <div
       id={id}
       onClick={onClick}
-      className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs transition-all duration-200 ${
-        onClick ? 'cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm' : ''
+      className={`min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-xs transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-md active:translate-y-0' : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+      <div className="flex items-center justify-between gap-2.5 min-w-0">
+        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
           {title}
         </span>
         <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconBg} ${iconColor}`}>
@@ -48,14 +48,14 @@ export const KpiCard: React.FC<KpiCardProps> = ({
         </div>
       </div>
 
-      <div className="mt-3 flex items-baseline gap-2">
-        <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+      <div className="mt-3.5 flex items-baseline gap-2">
+        <span className="text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums leading-none text-slate-900 dark:text-white">
           {value}
         </span>
       </div>
 
       {(change !== undefined || subtitle) && (
-        <div className="mt-2.5 flex items-center gap-2 text-xs">
+        <div className="mt-3 flex items-center gap-2 text-xs">
           {change !== undefined && (
             <span
               className={`inline-flex items-center gap-0.5 font-semibold px-1.5 py-0.5 rounded ${
@@ -75,4 +75,6 @@ export const KpiCard: React.FC<KpiCardProps> = ({
       )}
     </div>
   );
-};
+});
+
+KpiCard.displayName = 'KpiCard';

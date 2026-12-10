@@ -2,10 +2,10 @@ import { connectDatabase, closeDatabase } from './db/connection';
 import { seedDatabase } from './db/seed';
 
 async function main() {
-  console.log('🔄 Connecting to MongoDB for seeding...');
+  console.log('🔄 Connecting to PostgreSQL for seeding...');
   const connected = await connectDatabase();
   if (!connected) {
-    console.error('❌ Cannot run seed script: MongoDB is not reachable. Check MONGODB_URI.');
+    console.error('❌ Cannot run seed script: PostgreSQL is not reachable. Check DATABASE_URL.');
     process.exit(1);
   }
 
@@ -18,4 +18,3 @@ async function main() {
 }
 
 main();
-

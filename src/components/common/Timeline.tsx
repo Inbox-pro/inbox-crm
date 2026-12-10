@@ -173,6 +173,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <Clock className="w-3.5 h-3.5 text-slate-400" />
                 <span className="text-xs text-slate-500">{t('activities.duration', 'Duration:')}</span>
                 <select
+                  aria-label={t('activities.duration', 'Duration')}
                   value={duration}
                   onChange={(e) => setDuration(Number(e.target.value))}
                   className="px-2 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"

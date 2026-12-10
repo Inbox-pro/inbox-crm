@@ -1,215 +1,586 @@
 import { AiChatMessage } from '../types';
-import { mockDb } from '../mock/db';
-import { ApiResponse, simulateNetworkLatency } from './api';
+import type { mockDb as MockDbType } from '../mock/db';
+import { getLoadedMockDb, loadMockDb } from '../utils/mockLoader';
+import {
+  ApiResponse,
+  API_BASE_URL,
+  getAuthHeaders,
+  simulateNetworkLatency,
+} from './api';
+import {
+  CRM_SCOPE_REFUSAL_MESSAGE,
+  buildCrmGreetingMessage,
+  collectCrmEntityNames,
+  evaluateCrmPromptScope,
+  getCrmScopeRefusalMessage,
+} from '../utils/crmAiGuardrails';
+import {
+  AiChatLanguage,
+  getChatbotUiStrings,
+  getNextStepSuggestions,
+  resolveAiChatLanguage,
+} from '../utils/aiChatbotLanguages';
+import {
+  CrmAiContextSnapshot,
+  buildContextualEntityCards,
+  buildDraftEmailMarkdown,
+  buildPipelineAuditMarkdown,
+  buildRiskAnalysisMarkdown,
+  buildSmartCrmFallback,
+  extractCrmLookupTerms,
+  summarizeDealsByStage,
+} from '../utils/crmAiResponseFormatter';
+import {
+  buildDocumentAnalysisMarkdown,
+  extractCrmDataFromText,
+} from '../utils/crmDocumentExtractor';
 
-export const aiService = {
-  /**
-   * Process an AI conversation query.
-   *
-   * PRODUCTION NOTE:
-   * When deploying with Express backend:
-   * Replace this mock function with a POST request to `/api/ai/chat`.
-   * The server-side route will call the Google GenAI SDK (`@google/genai`)
-   * using `process.env.GEMINI_API_KEY`, protecting all credentials from the client.
-   */
-  async sendMessage(userMessage: string): Promise<ApiResponse<AiChatMessage>> {
-    const q = userMessage.toLowerCase();
-    let replyText = '';
-    let cards: AiChatMessage['cards'] = [];
-    let suggestedActions: string[] = [];
+export type AiClientContext = CrmAiContextSnapshot;
 
-    if (q.includes('attention') || q.includes('need attention')) {
-      replyText = `You have **4 high-value deals** requiring immediate attention due to approaching close dates or pending legal review:
+function buildLocalContextSnapshot(mockDb: typeof MockDbType, searchPrompt?: string): AiClientContext {
+  const deals = mockDb.getDeals();
+  const leads = mockDb.getLeads();
+  const contacts = mockDb.getContacts();
+  const companies = mockDb.getCompanies();
+  const users = mockDb.getUsers();
+  const activities = mockDb.getActivities();
+  const tasks = mockDb.getTasks();
+  const orgs = mockDb.getOrganizations();
+  const activeOrg =
+    orgs.find((o) => o.id === mockDb.getActiveOrganizationId()) || orgs[0];
 
-1. **CRM Implementation** (ABC Technologies) — ₹8,00,000 (Negotiation). In legal review for 48 hours.
-2. **Omnichannel POS Sync Platform** (OmniRetail) — ₹12,50,000 (Proposal). RFP response pending delivery.
-3. **Multi-Resort MICE Banquet CRM** (Crestview Hospitality) — ₹8,80,000 (Proposal). Proposal overdue for board sign-off.
-4. **Clinical Data Stream Integration** (Quantum Health) — ₹9,50,000 (Qualified). CISO compliance review pending.`;
+  const terms = searchPrompt ? extractCrmLookupTerms(searchPrompt).slice(0, 4) : [];
+  const matchesTerm = (...fields: Array<string | undefined>) =>
+    terms.length > 0 &&
+    fields.some((f) => {
+      if (!f) return false;
+      const lower = f.toLowerCase();
+      return terms.some((t) => lower.includes(t));
+    });
 
-      cards = [
-        {
-          type: 'deal',
-          title: 'CRM Implementation',
-          subtitle: 'ABC Technologies • Rajesh Kulkarni',
-          value: '₹8,00,000 (75% Win Prob)',
-          link: '/deals/deal_1',
-          meta: { Stage: 'Negotiation', 'Close Date': '15 May 2025' },
-        },
-        {
-          type: 'deal',
-          title: 'Omnichannel POS Sync Platform',
-          subtitle: 'OmniRetail Omnichannel Labs • Gaurav Bhasin',
-          value: '₹12,50,000 (60% Win Prob)',
-          link: '/deals/deal_2',
-          meta: { Stage: 'Proposal', 'Close Date': '30 May 2025' },
-        },
-      ];
+  const matchedContacts =
+    terms.length > 0
+      ? contacts
+          .filter((c) => matchesTerm(c.name, c.email, c.companyName, c.jobTitle))
+          .slice(0, 6)
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            email: c.email,
+            phone: c.phone,
+            companyId: c.companyId,
+            companyName: c.companyName,
+            jobTitle: c.jobTitle,
+            status: c.status,
+            ownerName: c.ownerName,
+          }))
+      : [];
 
-      suggestedActions = [
-        'Draft executive follow-up email to Rajesh Kulkarni',
-        'Schedule internal pipeline review for OmniRetail RFP',
-        'Review high priority leads',
-      ];
-    } else if (q.includes('highest priority leads') || q.includes('top leads') || q.includes('priority leads')) {
-      replyText = `Here are your **top 3 AI-qualified prospects** with the highest conversion probability based on ICP match, behavioral web telemetry, and decision-maker seniority:`;
+  const matchedLeads =
+    terms.length > 0
+      ? leads
+          .filter((l) => matchesTerm(l.name, l.email, l.companyName, l.title))
+          .slice(0, 6)
+          .map((l) => ({
+            id: l.id,
+            name: l.name,
+            companyName: l.companyName,
+            email: l.email,
+            phone: l.phone,
+            title: l.title,
+            leadScore: l.leadScore,
+            status: l.status,
+            source: l.source,
+            estimatedValue: l.estimatedValue,
+            ownerName: l.ownerName,
+          }))
+      : [];
 
-      cards = [
-        {
-          type: 'lead',
-          title: 'Gaurav Bhasin (Score: 92/100)',
-          subtitle: 'OmniRetail Omnichannel Labs • Head of Omnichannel',
-          value: '₹12.5L Est. Value',
-          link: '/leads/lead_2',
-          meta: { Source: 'LinkedIn', Status: 'Contacted', Intent: 'High' },
-        },
-        {
-          type: 'lead',
-          title: 'Sunita Menon (Score: 87/100)',
-          subtitle: 'ABC Technologies • VP of Sales Operations',
-          value: '₹8.0L Est. Value',
-          link: '/leads/lead_1',
-          meta: { Source: 'Website', Status: 'Qualified', Intent: 'High' },
-        },
-        {
-          type: 'lead',
-          title: 'Dr. Shalini Aggarwal (Score: 84/100)',
-          subtitle: 'Quantum Health Systems • Chief Medical Officer',
-          value: '₹9.5L Est. Value',
-          link: '/leads/lead_3',
-          meta: { Source: 'Referral', Status: 'Qualified', Intent: 'High' },
-        },
-      ];
+  const matchedDeals =
+    terms.length > 0
+      ? deals
+          .filter((d) => matchesTerm(d.name, d.companyName, d.contactName))
+          .slice(0, 6)
+          .map((d) => ({
+            id: d.id,
+            name: d.name,
+            companyName: d.companyName,
+            value: d.value,
+            stage: d.stage,
+            probability: d.probability,
+            expectedCloseDate: d.expectedCloseDate,
+            contactName: d.contactName || 'Executive Stakeholder',
+          }))
+      : [];
 
-      suggestedActions = [
-        'Open Sunita Menon lead profile',
-        'Convert Sunita Menon to Contact & Deal',
-        'Schedule discovery call with Gaurav Bhasin',
-      ];
-    } else if (q.includes('abc technologies') || q.includes('summarize abc')) {
-      replyText = `### Enterprise Account Summary: ABC Technologies
-- **Industry**: Enterprise Software & Cloud (500-1000 employees, HQ Bengaluru)
-- **Key Contacts**: Rajesh Kulkarni (CIO), Sunita Menon (VP Sales Ops)
-- **Current Opportunity**: **CRM Implementation** valued at **₹8,00,000** (Negotiation stage, 75% probability).
-- **Recent Activity**: Architectural deep-dive meeting completed on April 10. Data residency and SSO questions addressed.
-- **AI Recommendation**: Prompt procurement for signed Master Services Agreement; offer an accelerated 2-week deployment sprint.`;
+  const matchedCompanies =
+    terms.length > 0
+      ? companies
+          .filter((co) => matchesTerm(co.name, co.industry, co.location))
+          .slice(0, 5)
+          .map((co) => ({
+            id: co.id,
+            name: co.name,
+            industry: co.industry,
+            status: co.status,
+            location: co.location,
+            email: co.email,
+            phone: co.phone,
+            annualRevenue: co.annualRevenue,
+          }))
+      : [];
 
-      cards = [
-        {
-          type: 'company',
-          title: 'ABC Technologies',
-          subtitle: 'Enterprise Software & Cloud • Bengaluru',
-          value: '₹120 Cr Annual Rev',
-          link: '/companies/comp_1',
-          meta: { Owner: 'Vikramaditya Rao', Status: 'Prospect' },
-        },
-      ];
+  const matchedTasks =
+    terms.length > 0
+      ? tasks
+          .filter((t) => matchesTerm(t.title, t.relatedEntityName, t.assignedToName))
+          .slice(0, 5)
+          .map((t) => ({
+            id: t.id,
+            title: t.title,
+            priority: t.priority,
+            status: t.status,
+            dueDate: t.dueDate,
+            assignedToName: t.assignedToName,
+            relatedEntityName: t.relatedEntityName || t.relatedDealName || t.relatedCompanyName || t.relatedLeadName,
+          }))
+      : [];
 
-      suggestedActions = [
-        'View ABC Technologies Deal',
-        'Log a call with Sunita Menon',
-        'Create a follow-up task for Vikramaditya',
-      ];
-    } else if (q.includes('closing this month') || q.includes('closing')) {
-      replyText = `**3 deals are scheduled to close within the current window**:
+  const matchedTeamMembers =
+    terms.length > 0
+      ? users
+          .filter((u) => matchesTerm(u.name, u.email, u.department))
+          .slice(0, 5)
+          .map((u) => ({
+            id: u.id,
+            name: u.name,
+            role: u.role,
+            department: u.department,
+            email: u.email,
+            status: u.status,
+          }))
+      : [];
 
-1. **High-Net-Worth Client Portfolio Portal** — Zenith Financial Advisory (₹7,20,000 | 80% Prob) — Expected April 30
-2. **Cold-Chain Container IoT Telemetry** — BlueWave Maritime Fleet (₹9,20,000 | 80% Prob) — Expected April 28
-3. **Heavy Forgings Railway Supply Tracker** — Titan Forge Steel (₹24,00,000 | 80% Prob) — Expected May 05
+  const openDeals = deals.filter((d) => d.stage !== 'Won' && d.stage !== 'Lost');
+  const wonDeals = deals.filter((d) => d.stage === 'Won');
+  const lostDeals = deals.filter((d) => d.stage === 'Lost');
 
-**Total weighted revenue closing soon**: ₹32.32 Lakhs.`;
+  const todayYmd = new Date().toISOString().split('T')[0];
+  const stalledDeals = [...openDeals]
+    .sort((a, b) => {
+      const aUrgent =
+        a.stage === 'Negotiation' || (a.expectedCloseDate && a.expectedCloseDate < todayYmd) ? 1 : 0;
+      const bUrgent =
+        b.stage === 'Negotiation' || (b.expectedCloseDate && b.expectedCloseDate < todayYmd) ? 1 : 0;
+      if (aUrgent !== bUrgent) return bUrgent - aUrgent;
+      return (b.value || 0) - (a.value || 0);
+    })
+    .slice(0, 5)
+    .map((d) => ({
+      id: d.id,
+      name: d.name,
+      companyName: d.companyName,
+      value: d.value,
+      stage: d.stage,
+      probability: d.probability,
+      expectedCloseDate: d.expectedCloseDate,
+      contactName: d.contactName || 'Executive Stakeholder',
+    }));
 
-      suggestedActions = [
-        'Review contract terms for Titan Forge',
-        'Check BlueWave Maritime activity timeline',
-        'Generate revenue pipeline forecast',
-      ];
-    } else if (q.includes('follow-up email') || q.includes('email for this lead')) {
-      replyText = `Here is a tailored executive outreach email for **Sunita Menon (VP of Sales Operations, ABC Technologies)**:
+  const hotLeads = [...leads]
+    .filter((l) => l.status !== 'Unqualified' && l.status !== 'Converted')
+    .sort((a, b) => (b.leadScore || 0) - (a.leadScore || 0))
+    .slice(0, 6)
+    .map((l) => ({
+      id: l.id,
+      name: l.name,
+      companyName: l.companyName,
+      leadScore: l.leadScore,
+      status: l.status,
+      source: l.source,
+      estimatedValue: l.estimatedValue,
+    }));
 
-**Subject**: Tailored CRM Architecture & Pilot Framework for ABC Technologies
+  const recentTouchpoints = [...activities]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .slice(0, 6)
+    .map((a) => ({
+      type: a.type,
+      title: a.title,
+      performedByName: a.performedByName,
+      occurredAt: a.occurredAt,
+      relatedEntityName: a.relatedEntityName || a.relatedCompanyName || a.relatedDealName || '',
+    }));
 
-*Dear Sunita,*
+  const openTasks = [...tasks]
+    .filter((t) => t.status !== 'Completed')
+    .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''))
+    .slice(0, 8)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      priority: t.priority,
+      status: t.status,
+      dueDate: t.dueDate,
+      assignedToName: t.assignedToName,
+      relatedEntityName: t.relatedEntityName || t.relatedDealName || t.relatedCompanyName || t.relatedLeadName,
+    }));
 
-*Thank you for exploring our enterprise platform and reviewing our security specifications over the past week.*
+  let activeUserName: string | undefined;
+  let activeUserRole: string | undefined;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const rawUser = localStorage.getItem('inbox_crm_auth_user_v2');
+      if (rawUser) {
+        const parsedUser = JSON.parse(rawUser);
+        activeUserName = parsedUser?.name;
+        activeUserRole = parsedUser?.role;
+      }
+    } catch {
+      // Ignore malformed stored user metadata
+    }
+  }
 
-*Given ABC Technologies' upcoming expansion to 450 sales reps and your focus on real-time pipeline forecasting across multiple tiers, I would welcome the opportunity to walk you and CIO Rajesh Kulkarni through a customized 20-minute architecture demonstration.*
+  return {
+    userName: activeUserName,
+    userRole: activeUserRole,
+    organizationId: activeOrg?.id || mockDb.getActiveOrganizationId(),
+    organizationName: activeOrg?.name || 'Inbox Infotech Pvt. Ltd.',
+    currency: `${activeOrg?.currency || 'INR'} ${activeOrg?.currencySymbol || '₹'}`,
+    activePipelineValue: openDeals.reduce((s, d) => s + (d.value || 0), 0),
+    weightedPipelineValue: Math.round(
+      openDeals.reduce((s, d) => s + (d.value || 0) * ((d.probability || 0) / 100), 0)
+    ),
+    wonRevenue: wonDeals.reduce((s, d) => s + (d.value || 0), 0),
+    wonCount: wonDeals.length,
+    lostCount: lostDeals.length,
+    stalledDeals,
+    hotLeads,
+    recentTouchpoints,
+    dealsByStage: summarizeDealsByStage(openDeals),
+    openTasks,
+    matchedContacts,
+    matchedLeads,
+    matchedDeals,
+    matchedCompanies,
+    matchedTasks,
+    matchedTeamMembers,
+  };
+}
 
-*Could you let me know if this Thursday at 3:00 PM IST or Friday at 11:00 AM IST works for an executive walkthrough?*
+function buildOfflineResponse(
+  endpoint: 'chat' | 'draft-email' | 'pipeline-audit' | 'risk-analysis',
+  prompt: string,
+  ctx: AiClientContext,
+  history?: Array<{ sender?: string; text?: string }>,
+  language?: AiChatLanguage
+): AiChatMessage {
+  const targetLang = resolveAiChatLanguage(language, prompt);
+  const ui = getChatbotUiStrings(targetLang);
 
-*Best regards,*  
-**Vikramaditya Rao**  
-Enterprise Sales Director, NexusCRM`;
+  if (endpoint === 'chat' || (endpoint === 'draft-email' && prompt.trim())) {
+    const scopeCheck = evaluateCrmPromptScope(prompt, {
+      entityNames: collectCrmEntityNames(ctx),
+      hasPriorCrmHistory: endpoint === 'draft-email' || Boolean(history && history.length > 0),
+      organizationName: ctx.organizationName,
+      language,
+      userName: ctx.userName,
+      userRole: ctx.userRole,
+    });
 
-      suggestedActions = [
-        'Copy email to clipboard',
-        'Log email activity on Sunita Menon timeline',
-        'Create follow-up task for 48 hours later',
-      ];
-    } else if (q.includes('task for rahul') || q.includes('create a follow-up task')) {
-      mockDb.createTask({
-        title: 'Executive Follow-up Call with Client',
-        description: 'AI Generated Task: Check on procurement sign-off and legal addendum status.',
-        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        priority: 'High',
-        status: 'Pending',
-        assignedToId: 'usr_4',
-        assignedToName: 'Rohan Mehta',
-        relatedCompanyName: 'ABC Technologies',
-      });
-
-      replyText = `✅ **Task created successfully!**
-- **Title**: Executive Follow-up Call with Client
-- **Assignee**: Rohan Mehta (Sales)
-- **Due Date**: Tomorrow
-- **Priority**: High
-- **Associated Account**: ABC Technologies`;
-
-      suggestedActions = [
-        'Open Tasks Board',
-        'View upcoming tasks for tomorrow',
-      ];
-    } else {
-      replyText = `I have analyzed your CRM workspace across **1,248 leads**, **74 open deals (₹42.8L pipeline)**, and **50 team tasks**.
-
-How can I help you accelerate sales today? You can ask me:
-- *"Which deals need attention today?"*
-- *"Show my highest priority leads"*
-- *"Summarize ABC Technologies"*
-- *"Which deals are closing this month?"*
-- *"Generate a follow-up email for Sunita Menon"*
-- *"Create a follow-up task for tomorrow"*`;
-
-      suggestedActions = [
-        'Which deals need attention today?',
-        'Show my highest priority leads',
-        'Summarize ABC Technologies',
-        'Which deals are closing this month?',
-      ];
+    if (
+      (endpoint === 'chat' && scopeCheck.action !== 'allow') ||
+      (endpoint === 'draft-email' && scopeCheck.action === 'refuse')
+    ) {
+      return {
+        id: `ai_local_${Date.now()}`,
+        sender: 'assistant',
+        provider: 'crm-scope-guard',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text:
+          scopeCheck.action === 'greeting'
+            ? scopeCheck.message || buildCrmGreetingMessage(ctx.organizationName, targetLang, ctx.userName, ctx.userRole)
+            : scopeCheck.message || getCrmScopeRefusalMessage(targetLang) || CRM_SCOPE_REFUSAL_MESSAGE,
+        suggestedActions: [
+          ui.quickActions.hotLeads.label,
+          ui.quickActions.riskAnalysis.label,
+          ui.quickActions.draftEmail.label,
+          ui.quickActions.pipelineAudit.label,
+        ],
+      };
     }
 
-    const assistantMsg: AiChatMessage = {
-      id: `ai_${Date.now()}`,
+    if (endpoint === 'chat' && scopeCheck.category === 'casual') {
+      return {
+        id: `ai_local_${Date.now()}`,
+        sender: 'assistant',
+        provider: 'crm-local-intelligence',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text:
+          scopeCheck.message ||
+          buildCrmGreetingMessage(ctx.organizationName, targetLang, ctx.userName, ctx.userRole),
+        suggestedActions: [
+          ui.quickActions.hotLeads.label,
+          ui.quickActions.riskAnalysis.label,
+          ui.quickActions.draftEmail.label,
+          ui.quickActions.pipelineAudit.label,
+        ],
+      };
+    }
+  }
+
+  const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  if (endpoint === 'draft-email') {
+    const text = buildDraftEmailMarkdown(ctx);
+    return {
+      id: `ai_local_${Date.now()}`,
       sender: 'assistant',
-      text: replyText,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      cards,
-      suggestedActions,
+      provider: 'crm-local-intelligence',
+      timestamp,
+      text,
+      cards: buildContextualEntityCards(ctx, `${prompt}\n${text}`, 'draft-email'),
+      suggestedActions: getNextStepSuggestions('email', targetLang),
     };
+  }
+
+  if (endpoint === 'pipeline-audit') {
+    const text = buildPipelineAuditMarkdown(ctx);
+    return {
+      id: `ai_local_${Date.now()}`,
+      sender: 'assistant',
+      provider: 'crm-local-intelligence',
+      timestamp,
+      text,
+      cards: buildContextualEntityCards(ctx, text, 'pipeline-audit'),
+      suggestedActions: getNextStepSuggestions('pipeline audit', targetLang),
+    };
+  }
+
+  if (endpoint === 'risk-analysis') {
+    const text = buildRiskAnalysisMarkdown(ctx);
+    return {
+      id: `ai_local_${Date.now()}`,
+      sender: 'assistant',
+      provider: 'crm-local-intelligence',
+      timestamp,
+      text,
+      cards: buildContextualEntityCards(ctx, text, 'risk-analysis'),
+      suggestedActions: getNextStepSuggestions('risk analysis', targetLang),
+    };
+  }
+
+  const text = buildSmartCrmFallback(prompt, ctx);
+  return {
+    id: `ai_local_${Date.now()}`,
+    sender: 'assistant',
+    provider: 'crm-local-intelligence',
+    timestamp,
+    text,
+    cards: buildContextualEntityCards(ctx, `${prompt}\n${text}`, 'chat'),
+    suggestedActions: getNextStepSuggestions(`${prompt}\n${text}`, targetLang),
+  };
+}
+
+async function callAiEndpoint(
+  endpoint: 'chat' | 'draft-email' | 'pipeline-audit' | 'risk-analysis',
+  body: Record<string, any>
+): Promise<ApiResponse<AiChatMessage>> {
+  const searchPrompt = String(body.prompt || '').trim();
+  const loadedDb = getLoadedMockDb();
+  const initialContext = loadedDb ? buildLocalContextSnapshot(loadedDb, searchPrompt) : undefined;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/ai/${endpoint}`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(initialContext ? { ...body, context: initialContext } : body),
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      const payload: ApiResponse<AiChatMessage> = await res.json();
+      if (payload.success && payload.data) {
+        return payload;
+      }
+    } else if (res.status >= 400 && res.status < 500 && contentType.includes('application/json')) {
+      const errData = await res.json();
+      throw new Error(errData.message || `AI request error (${res.status})`);
+    }
+  } catch (err: any) {
+    // Re-throw explicit API validation errors; fall back on proxy/network unavailability
+    if (err instanceof Error && err.message.startsWith('AI request error')) {
+      throw err;
+    }
+  }
+
+  const resolvedDb = loadedDb || (await loadMockDb());
+  const offlineContext = buildLocalContextSnapshot(resolvedDb, searchPrompt);
+  return simulateNetworkLatency({
+    success: true,
+    data: buildOfflineResponse(
+      endpoint,
+      String(body.prompt || ''),
+      offlineContext,
+      body.history,
+      body.language
+    ),
+  });
+}
+
+export type AiProviderId = 'openai/gpt-oss-120b' | 'openai/gpt-oss-20b' | string;
+
+export interface AiProviderInfo {
+  id: AiProviderId;
+  label: string;
+  model: string;
+  configured: boolean;
+}
+
+const DEFAULT_PROVIDER_LIST: AiProviderInfo[] = [
+  {
+    id: 'openai/gpt-oss-120b',
+    label: 'Groq — openai/gpt-oss-120b',
+    model: 'openai/gpt-oss-120b',
+    configured: true,
+  },
+  {
+    id: 'openai/gpt-oss-20b',
+    label: 'Groq — openai/gpt-oss-20b',
+    model: 'openai/gpt-oss-20b',
+    configured: true,
+  },
+];
+
+export const aiService = {
+  async getProviders(): Promise<AiProviderInfo[]> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/providers`, {
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        if (payload.success && Array.isArray(payload.data)) {
+          return payload.data;
+        }
+      }
+    } catch {
+      // Fallback list offline
+    }
+    return DEFAULT_PROVIDER_LIST;
+  },
+
+  async sendMessage(
+    userMessage: string,
+    history?: AiChatMessage[],
+    provider?: AiProviderId,
+    language?: AiChatLanguage
+  ): Promise<ApiResponse<AiChatMessage>> {
+    return callAiEndpoint('chat', {
+      prompt: userMessage,
+      provider,
+      language,
+      history: (history || [])
+        .filter((m) => !m.isError && typeof m.text === 'string' && m.text.trim())
+        .slice(-8)
+        .map((m) => ({ sender: m.sender, text: m.text })),
+    });
+  },
+
+  async draftEmail(params?: {
+    prompt?: string;
+    recipientName?: string;
+    companyName?: string;
+    dealName?: string;
+    provider?: AiProviderId;
+    language?: AiChatLanguage;
+  }): Promise<ApiResponse<AiChatMessage>> {
+    return callAiEndpoint('draft-email', params || {});
+  },
+
+  async runPipelineAudit(
+    provider?: AiProviderId,
+    language?: AiChatLanguage
+  ): Promise<ApiResponse<AiChatMessage>> {
+    return callAiEndpoint('pipeline-audit', { provider, language });
+  },
+
+  async runRiskAnalysis(
+    provider?: AiProviderId,
+    language?: AiChatLanguage
+  ): Promise<ApiResponse<AiChatMessage>> {
+    return callAiEndpoint('risk-analysis', { provider, language });
+  },
+
+  async analyzeDocument(params: {
+    prompt?: string;
+    fileName: string;
+    mimeType: string;
+    kind: 'image' | 'document';
+    textContent?: string;
+    base64Data?: string;
+    dataUrl?: string;
+    provider?: AiProviderId;
+    language?: AiChatLanguage;
+  }): Promise<ApiResponse<AiChatMessage>> {
+    const docQuery = `${params.prompt || ''} ${params.textContent || ''}`.trim();
+    const loadedDb = getLoadedMockDb();
+    const initialContext = loadedDb ? buildLocalContextSnapshot(loadedDb, docQuery) : undefined;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/ai/analyze-document`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(initialContext ? { ...params, context: initialContext } : params),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const payload: ApiResponse<AiChatMessage> = await res.json();
+        if (payload.success && payload.data) {
+          return payload;
+        }
+      } else if (res.status >= 400 && res.status < 500 && contentType.includes('application/json')) {
+        const errData = await res.json();
+        throw new Error(errData.message || `AI document error (${res.status})`);
+      }
+    } catch (err: any) {
+      if (err instanceof Error && err.message.startsWith('AI document error')) {
+        throw err;
+      }
+    }
+
+    const resolvedDb = loadedDb || (await loadMockDb());
+    const offlineContext = buildLocalContextSnapshot(resolvedDb, docQuery);
+    const resolvedLang = resolveAiChatLanguage(params.language, params.prompt);
+    const extracted = extractCrmDataFromText(
+      params.textContent || '',
+      params.fileName,
+      params.prompt || '',
+      params.kind
+    );
+    const text = buildDocumentAnalysisMarkdown(
+      extracted,
+      params.fileName,
+      offlineContext.currency,
+      resolvedLang
+    );
 
     return simulateNetworkLatency({
       success: true,
-      data: assistantMsg,
-    }, 200);
-  },
-
-  async queryAi(prompt: string): Promise<ApiResponse<{ text: string; data?: any }>> {
-    const res = await this.sendMessage(prompt);
-    return {
-      success: true,
       data: {
-        text: res.data.text,
-        data: res.data,
+        id: `ai_doc_local_${Date.now()}`,
+        sender: 'assistant',
+        provider: 'crm-document-intelligence',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text,
+        cards: buildContextualEntityCards(
+          offlineContext,
+          `${params.prompt || ''}\n${params.textContent || ''}\n${text}`,
+          'document'
+        ),
+        extractedData: extracted,
+        suggestedActions: getNextStepSuggestions(`${params.prompt || ''}\n${text}`, resolvedLang),
       },
-    };
+    });
   },
 };
