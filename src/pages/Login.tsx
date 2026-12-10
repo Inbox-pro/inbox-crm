@@ -170,7 +170,7 @@ export const Login: React.FC = () => {
 
   return (
     <div className="min-h-dvh w-full flex flex-col justify-between bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
-      <header className="w-full px-4 sm:px-6 py-4 flex items-center justify-between max-w-[1680px] mx-auto">
+      <header className="w-full px-4 sm:px-6 xl:px-8 py-4 flex items-center justify-between max-w-[2400px] mx-auto">
         <div className="flex items-center gap-3">
           <InboxLogo size="md" crmBadge={true} />
         </div>

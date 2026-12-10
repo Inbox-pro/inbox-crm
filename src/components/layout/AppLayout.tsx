@@ -244,7 +244,7 @@ export const AppLayout: React.FC = () => {
           collapsed ? 'md:ml-18' : 'md:ml-64'
         }`}
       >
-        <div className="p-4 sm:p-5 lg:p-6 max-w-[1680px] mx-auto w-full min-w-0">
+        <div className="p-4 sm:p-5 lg:p-6 xl:px-7 max-w-[2400px] mx-auto w-full min-w-0">
           <div key={currentOrg?.id || 'org_inbox_01'} className="min-w-0 w-full">
             <Outlet />
           </div>

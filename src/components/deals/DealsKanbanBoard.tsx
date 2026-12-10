@@ -79,7 +79,7 @@ export const DealsKanbanBoard: React.FC<DealsKanbanBoardProps> = React.memo(({
         </div>
       )}
 
-      <div className="flex gap-2 min-w-max">
+      <div className="flex gap-2 min-w-max xl:min-w-0 xl:w-full xl:gap-3">
         {PIPELINE_STAGES.map((col) => {
           const group = groupedByStage.get(col.id);
           const stageDeals = group?.items ?? [];
@@ -152,7 +152,7 @@ export const DealsKanbanBoard: React.FC<DealsKanbanBoardProps> = React.memo(({
                     }
                   : undefined
               }
-              className={`w-[252px] shrink-0 rounded-lg p-3 border border-t-2 transition-colors flex flex-col ${
+              className={`w-[252px] shrink-0 xl:w-auto xl:flex-1 xl:min-w-[220px] rounded-lg p-3 border border-t-2 transition-colors flex flex-col ${
                 col.accentBorderClass
               } ${
                 isDropTarget
