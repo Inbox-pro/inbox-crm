@@ -161,6 +161,7 @@ textarea:focus-visible,
 
 /* Cross-platform touch & safe-area ergonomics (iOS, Android, Desktop) */
 html {
+  font-size: 90%;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
