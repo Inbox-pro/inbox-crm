@@ -149,7 +149,7 @@ export const Settings: React.FC = () => {
 
   if (loading && !settings) {
     return (
-      <div className="max-w-6xl mx-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="w-full min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <LoadingSkeleton count={6} />
       </div>
     );
@@ -158,7 +158,7 @@ export const Settings: React.FC = () => {
   if (!settings) return null;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 w-full min-w-0">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
           {t('settings.title', 'System Settings & Tenant Governance')}

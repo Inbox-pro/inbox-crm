@@ -336,7 +336,7 @@ export const AiAssistant: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-7.5rem)] max-w-5xl mx-auto space-y-3">
+    <div className="flex flex-col h-[calc(100dvh-7rem)] w-full max-w-[1400px] mx-auto space-y-3">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <div className="flex items-start sm:items-center gap-2.5">
