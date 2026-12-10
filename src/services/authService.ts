@@ -21,6 +21,21 @@ export interface UserCredentialConfig {
 
 export const authService = {
   /**
+   * Synchronously reads the cached user session if a token exists in localStorage.
+   */
+  getCachedCurrentUser(): User | null {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const token = localStorage.getItem(AUTH_TOKEN_KEY);
+      const stored = localStorage.getItem(AUTH_USER_KEY);
+      if (!token || !stored) return null;
+      return JSON.parse(stored) as User;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
    * Retrieves the currently authenticated user.
    * Validates the JWT with the backend /api/auth/me endpoint.
    */

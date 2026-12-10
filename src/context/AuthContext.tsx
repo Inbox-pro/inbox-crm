@@ -4,7 +4,7 @@ import { authService } from '../services/authService';
 import { settingsService } from '../services/settingsService';
 import { DEFAULT_ORGANIZATIONS } from '../constants/crmDefaults';
 import { getLoadedMockDb } from '../utils/mockLoader';
-import { setActiveOrganizationStorage } from '../services/api';
+import { getActiveOrganizationId, setActiveOrganizationStorage } from '../services/api';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -27,11 +27,30 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [currentOrg, setCurrentOrg] = useState<Organization | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(authService.isAuthenticated());
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const initialUser = useMemo(
+    () =>
+      typeof authService.getCachedCurrentUser === 'function'
+        ? authService.getCachedCurrentUser()
+        : null,
+    []
+  );
+  const hasStoredAuth = authService.isAuthenticated();
+  const [currentUser, setCurrentUser] = useState<User | null>(initialUser);
+  const [organizations, setOrganizations] = useState<Organization[]>(
+    initialUser ? DEFAULT_ORGANIZATIONS : []
+  );
+  const [currentOrg, setCurrentOrg] = useState<Organization | null>(() => {
+    if (!initialUser) return null;
+    const activeId = getActiveOrganizationId();
+    return (
+      DEFAULT_ORGANIZATIONS.find((o) => o.id === activeId) ||
+      DEFAULT_ORGANIZATIONS.find((o) => o.id === initialUser.organizationId) ||
+      DEFAULT_ORGANIZATIONS[0] ||
+      null
+    );
+  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(hasStoredAuth);
+  const [isLoading, setIsLoading] = useState<boolean>(hasStoredAuth && !initialUser);
 
   const refreshOrganizations = useCallback(async (fallbackOrgId?: string, overrideRole?: Role) => {
     try {

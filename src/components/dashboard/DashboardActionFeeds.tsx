@@ -57,7 +57,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/deals')}
-              className="text-xs font-medium text-blue-600 hover:underline shrink-0"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
             >
               Open Pipeline →
             </button>
@@ -113,7 +113,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/activities')}
-              className="text-xs font-medium text-blue-600 hover:underline shrink-0"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
             >
               {t('dashboard.view_activities', 'View All')} →
             </button>
@@ -164,7 +164,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/leads')}
-              className="text-xs font-medium text-blue-600 hover:underline tabular-nums shrink-0"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline tabular-nums shrink-0"
             >
               All ({summary?.totalLeadsCount ?? 0})
             </button>
@@ -205,7 +205,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                         <button
                           type="button"
                           onClick={() => onConvertLead(lead.id, lead.name)}
-                          className="text-blue-600 font-medium hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                          className="text-blue-600 dark:text-blue-400 font-medium hover:underline inline-flex items-center gap-0.5 cursor-pointer"
                         >
                           {t('leads.convert', 'Convert')} <ArrowRight className="w-3 h-3" aria-hidden="true" />
                         </button>
@@ -229,7 +229,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/tasks')}
-              className="text-xs font-medium text-blue-600 hover:underline tabular-nums shrink-0"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline tabular-nums shrink-0"
             >
               View Board ({totalOpenTasks})
             </button>
@@ -283,7 +283,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/reports')}
-              className="text-xs font-medium text-blue-600 hover:underline shrink-0"
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline shrink-0"
             >
               Leaderboard →
             </button>

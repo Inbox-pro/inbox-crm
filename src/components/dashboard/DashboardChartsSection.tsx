@@ -108,7 +108,7 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
             </h2>
             <button
               type="button"
-              className="text-xs text-blue-600 font-medium hover:underline shrink-0"
+              className="text-xs text-blue-600 dark:text-blue-400 font-medium hover:underline shrink-0"
               onClick={onNavigateDeals}
             >
               {t('dashboard.view_pipeline', 'Kanban Board')} →
