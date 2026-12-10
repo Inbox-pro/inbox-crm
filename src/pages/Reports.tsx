@@ -92,19 +92,22 @@ export const Reports: React.FC = () => {
   const quotaPct = Math.min(150, summary?.quotaAttainmentPercent ?? 0);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-10">
+    <div
+      style={{ zoom: 0.9 }}
+      className="space-y-5 w-full min-w-0 pb-10"
+    >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {t('reports.title', 'Revenue & Pipeline Intelligence')}
             </h1>
-            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-400 border border-blue-200 dark:border-blue-800 shrink-0">
               Analytics BI
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             {t(
               'reports.subtitle',
               'Executive quota attainment, channel attribution, pipeline analytics, and sales rep leaderboard.'
@@ -112,7 +115,7 @@ export const Reports: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           {/* Period selector */}
           <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1 text-xs shadow-xs">
             {REPORT_PERIODS.map((period) => (
@@ -120,7 +123,7 @@ export const Reports: React.FC = () => {
                 key={period}
                 type="button"
                 onClick={() => setDateRange(period)}
-                className={`px-3 py-1.5 rounded-lg transition-colors font-medium cursor-pointer ${dateRange === period
+                className={`px-2.5 py-1.5 rounded-lg transition-colors font-medium whitespace-nowrap cursor-pointer ${dateRange === period
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
@@ -158,12 +161,12 @@ export const Reports: React.FC = () => {
       {loading && !data ? (
         <LoadingSkeleton count={4} type="cards" />
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <button
             type="button"
             onClick={() => navigate('/deals?stage=Won&view=table')}
             aria-label="Won Revenue: view closed won deals"
-            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all cursor-pointer group"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
               <span className="text-xs font-semibold uppercase tracking-wider">Won Revenue</span>
@@ -182,7 +185,7 @@ export const Reports: React.FC = () => {
             type="button"
             onClick={() => navigate('/deals')}
             aria-label="Active Pipeline: view deals pipeline"
-            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer group"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
               <span className="text-xs font-semibold uppercase tracking-wider">Active Pipeline</span>
@@ -202,7 +205,7 @@ export const Reports: React.FC = () => {
             type="button"
             onClick={() => navigate('/deals?stage=Won&view=table')}
             aria-label="Win Conversion: view closed won deals"
-            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-purple-300 dark:hover:border-purple-700 hover:shadow-md transition-all cursor-pointer group"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-purple-300 dark:hover:border-purple-700 hover:shadow-md transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
               <span className="text-xs font-semibold uppercase tracking-wider">Win Conversion</span>
@@ -222,7 +225,7 @@ export const Reports: React.FC = () => {
             type="button"
             onClick={() => navigate('/leads')}
             aria-label="Active Leads: view leads directory"
-            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md transition-all cursor-pointer group"
+            className="text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md transition-all cursor-pointer group"
           >
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-1">
               <span className="text-xs font-semibold uppercase tracking-wider">Active Leads</span>
@@ -243,12 +246,12 @@ export const Reports: React.FC = () => {
         type="button"
         onClick={() => navigate('/deals?stage=Won&view=table')}
         aria-label="Revenue vs Executive Quota Attainment: view closed won deals"
-        className="w-full text-left p-5 sm:p-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer"
+        className="w-full text-left p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition-all cursor-pointer"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-              <Award className="w-5 h-5" aria-hidden="true" />
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <Award className="w-4 h-4" aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
@@ -278,7 +281,7 @@ export const Reports: React.FC = () => {
           </div>
         </div>
 
-        <div className="w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+        <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 100
               ? 'bg-gradient-to-r from-emerald-500 to-teal-400'

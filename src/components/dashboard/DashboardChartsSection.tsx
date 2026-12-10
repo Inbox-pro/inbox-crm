@@ -42,9 +42,9 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
   const summary = reports?.summary;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 min-w-0">
-      <div className="lg:col-span-8 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs overflow-hidden">
-        <div className="flex items-center justify-between gap-2 mb-5 min-w-0">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
+      <div className="lg:col-span-8 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs overflow-hidden">
+        <div className="flex items-center justify-between gap-2 mb-3.5 min-w-0">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
               {t('dashboard.revenue_chart_title', 'Bookings vs Quota Target (₹ Lakhs)')}
@@ -53,19 +53,19 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
               {t('dashboard.revenue_chart_subtitle', 'Monthly Won revenue compared against executive targets')}
             </p>
           </div>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+          <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
             {dateRange}
           </span>
         </div>
 
-        <div className="h-72 w-full min-w-0 overflow-hidden">
+        <div className="h-64 w-full min-w-0 overflow-hidden">
           {reports && (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartRevenueData} margin={{ top: 12, right: 14, left: 4, bottom: 4 }}>
+              <BarChart data={chartRevenueData} margin={{ top: 8, right: 10, left: 0, bottom: 2 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} vertical={false} />
                 <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} tickLine={false} minTickGap={18} />
                 <YAxis
-                  width={54}
+                  width={52}
                   stroke="#94a3b8"
                   fontSize={12}
                   tickLine={false}
@@ -81,7 +81,7 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
                     fontSize: '12px',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                 <Bar
                   dataKey="Actual"
                   fill="#3b82f6"
@@ -100,9 +100,9 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
         </div>
       </div>
 
-      <div className="lg:col-span-4 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between overflow-hidden">
+      <div className="lg:col-span-4 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between overflow-hidden">
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
               {t('dashboard.pipeline_overview', 'Pipeline Distribution')}
             </h2>
@@ -114,11 +114,11 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
               {t('dashboard.view_pipeline', 'Kanban Board')} →
             </button>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3.5">
             {t('dashboard.pipeline_breakdown_desc', 'Stage-by-stage deal volume and value breakdown')}
           </p>
 
-          <div className="space-y-3.5">
+          <div className="space-y-3">
             {reports?.pipelineByStage.map((st) => (
               <div key={st.stage} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -144,7 +144,7 @@ export const DashboardChartsSection: React.FC<DashboardChartsSectionProps> = ({
           </div>
         </div>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
           <span className="text-slate-500 dark:text-slate-400">
             {t('dashboard.active_forecast', 'Weighted Pipeline Forecast')}
           </span>

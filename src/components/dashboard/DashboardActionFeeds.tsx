@@ -48,9 +48,9 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0">
-        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
               Urgent Deal Alerts ({urgentDealAlerts.length})
             </h2>
@@ -75,7 +75,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                   type="button"
                   onClick={() => onNavigate(`/deals?open=${encodeURIComponent(deal.id)}`)}
                   aria-label={`Open urgent deal ${deal.name} for ${deal.companyName}`}
-                  className="w-full text-left py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-lg px-2 -mx-2 transition-colors"
+                  className="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 rounded-lg px-2 -mx-2 transition-colors"
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-[13px] text-slate-900 dark:text-slate-100 truncate">
@@ -105,8 +105,8 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
           )}
         </div>
 
-        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
               {t('dashboard.recent_activities', 'Recent Touchpoints')}
             </h2>
@@ -135,7 +135,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                     type="button"
                     onClick={() => onNavigate(activityUrl)}
                     aria-label={`View activity ${act.title}`}
-                    className="w-full text-left py-3 first:pt-0 last:pb-0 flex items-center gap-3 cursor-pointer hover:bg-blue-50/60 dark:hover:bg-slate-800/60 rounded-lg px-2 -mx-2 transition-colors group"
+                    className="w-full text-left py-2 first:pt-0 last:pb-0 flex items-center gap-2.5 cursor-pointer hover:bg-blue-50/60 dark:hover:bg-slate-800/60 rounded-lg px-2 -mx-2 transition-colors group"
                   >
                     <Avatar name={act.performedByName} size="xs" />
                     <div className="flex-1 min-w-0">
@@ -155,9 +155,9 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 min-w-0">
-        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 min-w-0">
+        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
               {t('dashboard.high_intent_leads', 'High-Intent AI Leads')}
             </h2>
@@ -221,8 +221,8 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
           </div>
         </div>
 
-        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
               {t('dashboard.upcoming_tasks', 'Upcoming Action Tasks')}
             </h2>
@@ -275,8 +275,8 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
           </div>
         </div>
 
-        <div className="md:col-span-2 xl:col-span-1 min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+        <div className="md:col-span-2 lg:col-span-1 min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white truncate">
               Top Sales Performers
             </h2>
@@ -289,7 +289,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {(reports?.repPerformance || []).length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 No sales activity recorded{dateRange ? ` in ${dateRange}` : ''}.

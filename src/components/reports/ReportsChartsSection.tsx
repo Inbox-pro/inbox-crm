@@ -33,9 +33,9 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex items-center justify-between mb-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Revenue Bookings vs Quota Target (₹ Lakhs)
@@ -53,7 +53,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
             </button>
           </div>
 
-          <div className="h-72 w-full">
+          <div className="h-64 w-full">
             {data?.revenueData && data.revenueData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -63,7 +63,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
                     Target: Math.round((r.target / 100000) * 10) / 10,
                     Pipeline: Math.round((r.pipeline / 100000) * 10) / 10,
                   }))}
-                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+                  margin={{ top: 8, right: 8, left: -10, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} vertical={false} />
                   <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} tickLine={false} />
@@ -77,13 +77,13 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
                     formatter={(val: number) => [`₹${Number(val).toFixed(1)} Lakhs`]}
                     contentStyle={{
                       backgroundColor: '#0f172a',
-                      borderRadius: '12px',
+                      borderRadius: '10px',
                       border: 'none',
                       color: '#fff',
                       fontSize: '12px',
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                   <Bar
                     dataKey="Actual"
                     fill="#3b82f6"
@@ -118,7 +118,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-start justify-between gap-2 mb-0.5">
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
@@ -136,7 +136,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
               Click any slice or channel to filter leads by source
             </p>
 
-            <div className="h-52 w-full relative">
+            <div className="h-44 w-full relative">
               {data?.leadSources && data.leadSources.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -144,8 +144,8 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
                       data={data.leadSources}
                       cx="50%"
                       cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
+                      innerRadius={42}
+                      outerRadius={64}
                       paddingAngle={4}
                       dataKey="value"
                       nameKey="name"
@@ -188,14 +188,14 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-2">
               {(data?.leadSources || []).map((s, idx) => (
                 <button
                   key={s.name || idx}
                   type="button"
                   onClick={() => onNavigate(`/leads?source=${encodeURIComponent(s.source || s.name)}`)}
                   aria-label={`View ${s.name} leads (${s.count})`}
-                  className="flex items-center justify-between gap-1.5 text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 border border-transparent hover:border-blue-200 dark:hover:border-blue-800 transition-colors cursor-pointer text-left"
+                  className="flex items-center justify-between gap-1.5 text-xs p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 hover:bg-blue-50 dark:hover:bg-blue-950/30 border border-transparent hover:border-blue-200 dark:hover:border-blue-800 transition-colors cursor-pointer text-left"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
@@ -214,9 +214,9 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-start justify-between gap-2 mb-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Deal Pipeline by Stage Distribution
@@ -234,7 +234,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
             </button>
           </div>
 
-          <div className="h-64 w-full">
+          <div className="h-52 w-full">
             {data?.pipelineByStage ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.pipelineByStage} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
@@ -278,14 +278,14 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
             ) : null}
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-center">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-center">
             {(data?.pipelineByStage || []).map((st) => (
               <button
                 key={st.stage}
                 type="button"
                 onClick={() => onNavigate(`/deals?stage=${encodeURIComponent(st.stage)}&view=table`)}
                 aria-label={`View ${st.stage} stage deals (${st.count})`}
-                className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 hover:bg-blue-50 dark:hover:bg-blue-950/30 border border-transparent hover:border-blue-200 dark:hover:border-blue-800 transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 hover:bg-blue-50 dark:hover:bg-blue-950/30 border border-transparent hover:border-blue-200 dark:hover:border-blue-800 transition-colors cursor-pointer"
               >
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{st.stage}</div>
                 <div className="text-xs font-bold text-slate-900 dark:text-white font-mono mt-0.5">
@@ -299,8 +299,8 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
-          <div className="flex items-start justify-between gap-2 mb-4">
+        <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+          <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Inbound Lead Generation &amp; Qualification Velocity
@@ -329,7 +329,7 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
                 onNavigate('/leads');
               }
             }}
-            className="h-64 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="h-52 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-blue-600"
           >
             {data?.leadGrowth && data.leadGrowth.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -350,13 +350,13 @@ export const ReportsChartsSection: React.FC<ReportsChartsSectionProps> = ({ data
                   <Tooltip
                     contentStyle={{
                       backgroundColor: '#0f172a',
-                      borderRadius: '12px',
+                      borderRadius: '10px',
                       border: 'none',
                       color: '#fff',
                       fontSize: '12px',
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                   <Area
                     type="monotone"
                     dataKey="leads"

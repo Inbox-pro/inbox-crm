@@ -229,14 +229,17 @@ export const Dashboard: React.FC = () => {
   );
 
   return (
-    <div className="space-y-7 pb-14 w-full min-w-0 overflow-x-hidden">
+    <div
+      style={{ zoom: 0.9 }}
+      className="space-y-5 pb-10 w-full min-w-0 overflow-x-hidden"
+    >
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             {t('dashboard.title', 'Executive CRM Dashboard')}
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             {t('dashboard.subtitle', 'Pipeline velocity, revenue pacing, urgent deal alerts, and team activity.')}
           </p>
         </div>
@@ -266,7 +269,7 @@ export const Dashboard: React.FC = () => {
       {loading && !reports ? (
         <LoadingSkeleton count={4} type="cards" />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 min-w-0">
           <KpiCard
             id="kpi-pipeline-value"
             title={t('dashboard.pipeline_value', 'Total Pipeline Value')}
