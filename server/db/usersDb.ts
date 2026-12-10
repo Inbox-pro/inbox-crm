@@ -4,8 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { hashPasswordSync } from '../utils/passwordHash';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : path.resolve(process.cwd(), 'server/db');
+const isServerlessRuntime = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 export type Role = 'Super Admin' | 'Admin' | 'Manager' | 'Sales' | 'Viewer';
 
@@ -27,8 +30,8 @@ export interface UserRecord {
 export type SafeUser = Omit<UserRecord, 'passwordHash'>;
 
 const DATA_DIR =
-  process.env.NODE_ENV === 'test'
-    ? path.join(os.tmpdir(), 'inbox-crm-test-data')
+  process.env.NODE_ENV === 'test' || isServerlessRuntime
+    ? path.join(os.tmpdir(), 'inbox-crm-data')
     : path.resolve(__dirname, '../data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
@@ -102,8 +105,12 @@ class UsersDatabase {
   }
 
   private ensureInitialized() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+    } catch {
+      // Ignore directory creation failure on read-only serverless filesystems
     }
 
     if (fs.existsSync(USERS_FILE)) {
@@ -142,7 +149,11 @@ class UsersDatabase {
       updatedAt: now,
     }));
 
-    fs.writeFileSync(USERS_FILE, JSON.stringify(this.users, null, 2), 'utf-8');
+    try {
+      fs.writeFileSync(USERS_FILE, JSON.stringify(this.users, null, 2), 'utf-8');
+    } catch {
+      // Ignore write failure on read-only filesystems
+    }
   }
 
   private save() {

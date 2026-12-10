@@ -6,8 +6,11 @@ import { Request } from 'express';
 import { getDb, isDbConnected } from '../db/connection';
 import { getOrgWhere, getOrgIds } from './activityLogger';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : path.resolve(process.cwd(), 'server/utils');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 export type AuditStatus = 'SUCCESS' | 'WARN' | 'INFO';
 
@@ -37,8 +40,8 @@ interface StoredAuditRow {
 }
 
 const DATA_DIR =
-  process.env.NODE_ENV === 'test'
-    ? path.join(os.tmpdir(), 'inbox-crm-test-data')
+  process.env.NODE_ENV === 'test' || IS_SERVERLESS
+    ? path.join(os.tmpdir(), 'inbox-crm-data')
     : path.resolve(__dirname, '../data');
 const AUDIT_FALLBACK_FILE = path.join(DATA_DIR, 'audit-logs.json');
 

@@ -30,10 +30,13 @@ import {
   LATENCY_TARGET_MS,
 } from './middleware/latencyLogger';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : path.resolve(process.cwd(), 'server');
 const distDir = path.resolve(__dirname, '../dist');
 const distIndexPath = path.join(distDir, 'index.html');
+const isServerlessRuntime = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 const app = express();
 
@@ -79,6 +82,47 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// Lazy singleton DB initialization for serverless runtimes (e.g. Vercel)
+let dbReadyPromise: Promise<boolean> | null = null;
+let lastDbConnectFailureAt = 0;
+
+export async function ensureDatabaseReady(): Promise<boolean> {
+  if (isDbConnected()) return true;
+  if (Date.now() - lastDbConnectFailureAt < 5000 && !dbReadyPromise) {
+    return false;
+  }
+  if (!dbReadyPromise) {
+    dbReadyPromise = (async () => {
+      const connected = await connectDatabase();
+      if (connected) {
+        lastDbConnectFailureAt = 0;
+        if (!isServerlessRuntime && process.env.AUTO_SEED_DEMO === 'true') {
+          await seedDatabase(false);
+        }
+        await warmAuthCache();
+        if (!isServerlessRuntime) {
+          void warmWorkspaceReadCaches('org_inbox_01');
+        }
+      } else {
+        lastDbConnectFailureAt = Date.now();
+      }
+      return connected;
+    })().finally(() => {
+      if (!isDbConnected()) {
+        dbReadyPromise = null;
+      }
+    });
+  }
+  return dbReadyPromise;
+}
+
+if (isServerlessRuntime && config.nodeEnv !== 'test') {
+  app.use('/api', async (_req, _res, next) => {
+    await ensureDatabaseReady();
+    next();
+  });
+}
 
 // Fast-fail middleware for PostgreSQL-backed CRM routes when DB is offline
 const requireDatabase: express.RequestHandler = (req, res, next) => {
@@ -158,104 +202,104 @@ app.use('/api/*', (req, res) => {
   });
 });
 
-// Serve built frontend in production (or E2E test harness) when dist/ exists
-if ((config.isProd || process.env.SERVE_DIST === 'true') && fs.existsSync(distIndexPath)) {
-  const assetsDir = path.join(distDir, 'assets');
-  if (fs.existsSync(assetsDir)) {
+  // Serve built frontend in non-serverless production (or E2E test harness) when dist/ exists
+  if (!isServerlessRuntime && (config.isProd || process.env.SERVE_DIST === 'true') && fs.existsSync(distIndexPath)) {
+    const assetsDir = path.join(distDir, 'assets');
+    if (fs.existsSync(assetsDir)) {
+      app.use(
+        '/assets',
+        express.static(assetsDir, {
+          maxAge: '1y',
+          immutable: true,
+          index: false,
+        })
+      );
+    }
+
     app.use(
-      '/assets',
-      express.static(assetsDir, {
-        maxAge: '1y',
-        immutable: true,
+      express.static(distDir, {
+        maxAge: '7d',
         index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
       })
     );
+
+    app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(distIndexPath);
+    });
   }
 
-  app.use(
-    express.static(distDir, {
-      maxAge: '7d',
-      index: false,
-      setHeaders: (res, filePath) => {
-        if (filePath.endsWith('.html')) {
-          res.setHeader('Cache-Control', 'no-cache');
-        }
-      },
-    })
-  );
-
-  app.get('*', (req, res) => {
-    res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile(distIndexPath);
+  // Global Error Handler
+  app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('Unhandled server error:', err);
+    res.status(err.status || 500).json({
+      success: false,
+      message: config.isProd ? 'Internal server error' : err.message || 'Internal server error',
+    });
   });
-}
 
-// Global Error Handler
-app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('Unhandled server error:', err);
-  res.status(err.status || 500).json({
-    success: false,
-    message: config.isProd ? 'Internal server error' : err.message || 'Internal server error',
-  });
-});
-
-// Start Server & Connect PostgreSQL
-async function startServer() {
-  if (config.nodeEnv !== 'test') {
-    const host = process.env.HOST || '0.0.0.0';
-    const server = app.listen(config.port, host, async () => {
-      console.log(`\n======================================================`);
-      console.log(`🚀 Inbox Sales CRM Server running on http://localhost:${config.port} (${config.nodeEnv})`);
-      const nets = os.networkInterfaces();
-      for (const iface of Object.values(nets)) {
-        for (const info of iface || []) {
-          if (info.family === 'IPv4' && !info.internal) {
-            console.log(`🌐 Network Access: http://${info.address}:${config.port}`);
+  // Start Server & Connect PostgreSQL
+  async function startServer() {
+    if (config.nodeEnv !== 'test') {
+      const host = process.env.HOST || '0.0.0.0';
+      const server = app.listen(config.port, host, async () => {
+        console.log(`\n======================================================`);
+        console.log(`🚀 Inbox Sales CRM Server running on http://localhost:${config.port} (${config.nodeEnv})`);
+        const nets = os.networkInterfaces();
+        for (const iface of Object.values(nets)) {
+          for (const info of iface || []) {
+            if (info.family === 'IPv4' && !info.internal) {
+              console.log(`🌐 Network Access: http://${info.address}:${config.port}`);
+            }
           }
         }
-      }
 
-      const connected = await connectDatabase();
-      if (connected) {
-        if (process.env.AUTO_SEED_DEMO === 'true') {
-          await seedDatabase(false);
+        const connected = await connectDatabase();
+        if (connected) {
+          if (process.env.AUTO_SEED_DEMO === 'true') {
+            await seedDatabase(false);
+          }
+          await warmAuthCache();
+          void warmWorkspaceReadCaches('org_inbox_01');
         }
-        await warmAuthCache();
-        void warmWorkspaceReadCaches('org_inbox_01');
-      }
 
-      console.log(`🔷 Database Status: ${connected ? 'Prisma + PostgreSQL Connected' : 'Local Fallback'}`);
-      console.log(`🛡️ Validation: Zod Strict Schemas + Prisma Constraints`);
-      if (config.isProd && fs.existsSync(distIndexPath)) {
-        console.log(`📦 Frontend Static Bundle: Serving /dist`);
-      }
-      console.log(`======================================================\n`);
-    });
-
-    server.on('error', (err: any) => {
-      if (err.code === 'EADDRINUSE') {
-        console.error(`\n❌ Port ${config.port} is already in use. Stop the existing server or set a different PORT in .env.\n`);
-        process.exit(1);
-      }
-      throw err;
-    });
-
-    const shutdown = async (signal: string) => {
-      console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
-      await flushLatencyFiles();
-      server.close(async () => {
-        await closeDatabase();
-        process.exit(0);
+        console.log(`🔷 Database Status: ${connected ? 'Prisma + PostgreSQL Connected' : 'Local Fallback'}`);
+        console.log(`🛡️ Validation: Zod Strict Schemas + Prisma Constraints`);
+        if (config.isProd && fs.existsSync(distIndexPath)) {
+          console.log(`📦 Frontend Static Bundle: Serving /dist`);
+        }
+        console.log(`======================================================\n`);
       });
-    };
 
-    process.on('SIGINT', () => shutdown('SIGINT'));
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
+      server.on('error', (err: any) => {
+        if (err.code === 'EADDRINUSE') {
+          console.error(`\n❌ Port ${config.port} is already in use. Stop the existing server or set a different PORT in .env.\n`);
+          process.exit(1);
+        }
+        throw err;
+      });
+
+      const shutdown = async (signal: string) => {
+        console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
+        await flushLatencyFiles();
+        server.close(async () => {
+          await closeDatabase();
+          process.exit(0);
+        });
+      };
+
+      process.on('SIGINT', () => shutdown('SIGINT'));
+      process.on('SIGTERM', () => shutdown('SIGTERM'));
+    }
   }
-}
 
-if (config.nodeEnv !== 'test') {
-  startServer();
-}
+    if (config.nodeEnv !== 'test' && !isServerlessRuntime) {
+      startServer();
+    }
 
-export default app;
+    export default app;

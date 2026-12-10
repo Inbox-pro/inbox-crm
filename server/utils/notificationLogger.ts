@@ -6,8 +6,11 @@ import { getDb, isDbConnected } from '../db/connection';
 import { getOrgIds, getOrgWhere } from './activityLogger';
 import { performanceCache } from './performanceCache';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : path.resolve(process.cwd(), 'server/utils');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 export type NotificationSeverity = 'high' | 'medium' | 'info';
 
@@ -25,8 +28,8 @@ export interface NotificationItem {
 }
 
 const DATA_DIR =
-  process.env.NODE_ENV === 'test'
-    ? path.join(os.tmpdir(), 'inbox-crm-test-data')
+  process.env.NODE_ENV === 'test' || IS_SERVERLESS
+    ? path.join(os.tmpdir(), 'inbox-crm-data')
     : path.resolve(__dirname, '../data');
 const NOTIF_FALLBACK_FILE = path.join(DATA_DIR, 'notifications.json');
 

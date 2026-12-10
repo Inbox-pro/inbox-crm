@@ -17,6 +17,8 @@
     "db:studio": "prisma studio",
     "db:seed": "tsx server/seed-cli.ts",
     "db:reset": "tsx server/seed-cli.ts --force",
+    "postinstall": "prisma generate",
+    "vercel-build": "prisma generate && vite build",
     "build": "vite build",
     "build:prod": "npm run lint && npm run build",
     "preview": "vite preview",

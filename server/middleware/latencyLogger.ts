@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import jwt from 'jsonwebtoken';
@@ -13,9 +14,14 @@ const BUILTIN_TENANT_IDS = new Set([
   'org_starlight_03',
 ]);
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOG_DIR = path.resolve(__dirname, '../../logs');
+const __dirname =
+  typeof import.meta?.url === 'string'
+    ? path.dirname(fileURLToPath(import.meta.url))
+    : path.resolve(process.cwd(), 'server/middleware');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+const LOG_DIR = IS_SERVERLESS
+  ? path.join(os.tmpdir(), 'inbox-crm-logs')
+  : path.resolve(__dirname, '../../logs');
 const HISTORY_FILE = path.join(LOG_DIR, 'api-latency-history.ndjson');
 const REPORT_MD_FILE = path.join(LOG_DIR, 'api-latency-report.md');
 const REPORT_JSON_FILE = path.join(LOG_DIR, 'api-latency-report.json');
@@ -67,7 +73,7 @@ function normalizeEndpointPath(url: string): string {
 }
 
 function scheduleFlush(): void {
-  if (flushTimer) return;
+  if (IS_SERVERLESS || flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushLatencyFiles();
@@ -78,6 +84,7 @@ function scheduleFlush(): void {
 }
 
 export async function flushLatencyFiles(): Promise<void> {
+  if (IS_SERVERLESS) return;
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
