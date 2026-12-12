@@ -1,22 +1,26 @@
 import React from 'react';
-import { UserPlus } from 'lucide-react';
+import { Trash2, UserPlus } from 'lucide-react';
 import { Role } from '../../types';
 import { OrganizationUser } from '../../services/settingsService';
 
 interface AdminUsersTabProps {
   users: OrganizationUser[];
   isSuperAdmin: boolean;
+  currentUserId?: string;
   onAddUserClick: () => void;
   onUpdateRole: (userId: string, role: Role) => void;
   onToggleStatus: (userId: string) => void;
+  onDeleteUser?: (user: OrganizationUser) => void;
 }
 
 export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   users,
   isSuperAdmin,
+  currentUserId,
   onAddUserClick,
   onUpdateRole,
   onToggleStatus,
+  onDeleteUser,
 }) => (
   <div className="space-y-4">
     <div className="flex items-center justify-between">
@@ -93,12 +97,39 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </span>
                 </td>
                 <td className="py-3 px-4 text-right">
-                  <button
-                    onClick={() => onToggleStatus(u.id)}
-                    className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
-                  >
-                    {u.status === 'Active' ? 'Deactivate' : 'Activate'}
-                  </button>
+                  <div className="inline-flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onToggleStatus(u.id)}
+                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+                    >
+                      {u.status === 'Active' ? 'Deactivate' : 'Activate'}
+                    </button>
+                    {isSuperAdmin && onDeleteUser && (() => {
+                      const isSelf = u.id === currentUserId;
+                      const isProtectedSuperAdmin = u.role === 'Super Admin';
+                      const isDisabled = isSelf || isProtectedSuperAdmin;
+                      const deleteTitle = isSelf
+                        ? 'You cannot delete your own active session account'
+                        : isProtectedSuperAdmin
+                          ? 'Super Admin accounts cannot be deleted'
+                          : `Delete ${u.name}`;
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteUser(u)}
+                          disabled={isDisabled}
+                          title={deleteTitle}
+                          aria-label={`Delete ${u.name}`}
+                          className="inline-flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400 hover:underline font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      );
+                    })()}
+                  </div>
                 </td>
               </tr>
             ))}

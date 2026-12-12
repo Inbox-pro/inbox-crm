@@ -19,6 +19,41 @@ export interface UserCredentialConfig {
   user: User;
 }
 
+async function requestUserMutation<T>(
+  url: string,
+  init: RequestInit,
+  actionVerb: string
+): Promise<ApiResponse<T>> {
+  try {
+    const res = await fetch(url, init);
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data: ApiResponse<T> = await res.json();
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          data: null as any,
+          message: data.message || `Failed to ${actionVerb} (${res.status}).`,
+        };
+      }
+      invalidateClientApiCache();
+      notifyCrmDataChanged();
+      return data;
+    }
+    return {
+      success: false,
+      data: null as any,
+      message: `Unexpected response while trying to ${actionVerb}.`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      data: null as any,
+      message: err?.message || `Unable to reach server to ${actionVerb}.`,
+    };
+  }
+}
+
 export const authService = {
   /**
    * Synchronously reads the cached user session if a token exists in localStorage.
@@ -343,38 +378,29 @@ export const authService = {
     userId: string,
     updates: { role?: Role; status?: 'Active' | 'Inactive' }
   ): Promise<ApiResponse<User>> {
-    try {
-      const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}`, {
+    return requestUserMutation<User>(
+      `/api/auth/users/${encodeURIComponent(userId)}`,
+      {
         method: 'PATCH',
         headers: getAuthHeaders(),
         body: JSON.stringify(updates),
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const data: ApiResponse<User> = await res.json();
-        if (!res.ok || !data.success) {
-          return {
-            success: false,
-            data: null as any,
-            message: data.message || `Failed to update user (${res.status}).`,
-          };
-        }
-        invalidateClientApiCache();
-        notifyCrmDataChanged();
-        return data;
-      }
-      return {
-        success: false,
-        data: null as any,
-        message: 'Unexpected response while updating user.',
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        data: null as any,
-        message: err?.message || 'Unable to reach server to update user.',
-      };
-    }
+      },
+      'update user'
+    );
+  },
+
+  /**
+   * Permanently delete a user account via API (Super Admin / Admin).
+   */
+  async deleteUser(userId: string): Promise<ApiResponse<{ id: string }>> {
+    return requestUserMutation<{ id: string }>(
+      `/api/auth/users/${encodeURIComponent(userId)}`,
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      },
+      'delete user'
+    );
   },
 
   async switchUser(_userId: string): Promise<ApiResponse<User>> {

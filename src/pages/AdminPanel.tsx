@@ -23,6 +23,7 @@ import { AdminAuditTab } from '../components/admin/AdminAuditTab';
 import { AdminTenantTab } from '../components/admin/AdminTenantTab';
 import { InviteUserModal } from '../components/admin/InviteUserModal';
 import { AddOrganizationModal } from '../components/admin/AddOrganizationModal';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 
 type AdminTabId = 'users' | 'security' | 'tenant';
@@ -49,6 +50,8 @@ export const AdminPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTabId>('users');
   const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const [isAddOrgOpen, setIsAddOrgOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<OrganizationUser | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
 
   const isSuperAdmin = role === 'Super Admin';
   const isAdmin = isSuperAdmin || role === 'Admin';
@@ -138,6 +141,37 @@ export const AdminPanel: React.FC = () => {
       nextStatus === 'Active' ? 'SUCCESS' : 'WARN'
     );
     showToast(`Saved ${targetUser.name}'s status (${nextStatus}) in database`, 'info');
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!userToDelete || !isSuperAdmin) return;
+    setIsDeletingUser(true);
+    try {
+      const res = await authService.deleteUser(userToDelete.id);
+      if (!res.success) {
+        showToast(res.message || 'Failed to delete user from database.', 'error');
+        return;
+      }
+
+      setSettings((curr) =>
+        curr
+          ? {
+              ...curr,
+              users: curr.users.filter((u) => u.id !== userToDelete.id),
+            }
+          : curr
+      );
+
+      appendAuditLog(
+        'Deleted User Account',
+        `${userToDelete.name} (${userToDelete.email})`,
+        'WARN'
+      );
+      showToast(`Deleted ${userToDelete.name} (${userToDelete.email})`, 'success');
+      setUserToDelete(null);
+    } finally {
+      setIsDeletingUser(false);
+    }
   };
 
   const handleUserCreated = (newUser: OrganizationUser) => {
@@ -337,9 +371,11 @@ export const AdminPanel: React.FC = () => {
         <AdminUsersTab
           users={settings?.users || []}
           isSuperAdmin={isSuperAdmin}
+          currentUserId={currentUser?.id}
           onAddUserClick={() => setIsAddUserOpen(true)}
           onUpdateRole={handleUpdateUserRole}
           onToggleStatus={handleToggleUserStatus}
+          onDeleteUser={(user) => setUserToDelete(user)}
         />
       )}
 
@@ -384,6 +420,25 @@ export const AdminPanel: React.FC = () => {
           isOpen={isAddOrgOpen}
           onClose={() => setIsAddOrgOpen(false)}
           onCreated={handleOrgCreated}
+        />
+      )}
+
+      {isSuperAdmin && (
+        <ConfirmDialog
+          isOpen={!!userToDelete}
+          onClose={() => {
+            if (!isDeletingUser) setUserToDelete(null);
+          }}
+          onConfirm={handleConfirmDeleteUser}
+          title="Delete User Account"
+          message={
+            userToDelete
+              ? `Are you sure you want to permanently delete ${userToDelete.name} (${userToDelete.email})? This action cannot be undone.`
+              : ''
+          }
+          confirmLabel="Delete User"
+          isDestructive={true}
+          isLoading={isDeletingUser}
         />
       )}
     </div>

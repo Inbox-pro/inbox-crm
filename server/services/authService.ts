@@ -552,8 +552,9 @@ function localUserOrFallback<T>(user: T): T {
 }
 
 export async function deleteUserAccount(
-  actor: { id?: string; role?: string; organizationId?: string } | undefined,
-  targetUserIdRaw: string
+  actor: { id?: string; name?: string; email?: string; role?: string; organizationId?: string } | undefined,
+  targetUserIdRaw: string,
+  req?: Request
 ) {
   const targetUserId = String(targetUserIdRaw || '').trim();
   if (!targetUserId) throw new AppError(400, 'User ID is required.');
@@ -583,6 +584,16 @@ export async function deleteUserAccount(
 
   usersDb.remove(targetUserId);
   clearUserAuthCaches(targetUserId, existingUser.email, existingUser.organizationId);
+
+  void recordAuditLog({
+    organizationId: existingUser.organizationId,
+    action: `Deleted User Account (${effectiveRole})`,
+    actorName: actor?.name || 'Administrator',
+    actorEmail: actor?.email,
+    target: `${existingUser.name} (${existingUser.email})`,
+    ip: extractClientIp(req),
+    status: 'WARN',
+  });
 
   return existingUser;
 }

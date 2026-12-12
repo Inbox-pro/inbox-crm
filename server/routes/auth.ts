@@ -101,7 +101,7 @@ router.delete(
   authenticateToken,
   requireRole('Super Admin', 'Admin'),
   asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-    const existingUser = await deleteUserAccount(req.user, req.params.id);
+    const existingUser = await deleteUserAccount(req.user, req.params.id, req);
     res.json({
       success: true,
       data: { id: existingUser.id },

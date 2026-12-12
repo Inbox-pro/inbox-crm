@@ -193,11 +193,21 @@ describe('Component Suite: UI Primitives, Markdown Tables, Login & Role-Gated Ad
           });
         }
 
+        if (url.includes('/api/auth/users/') && method === 'DELETE') {
+          const deletedId = url.split('/').pop() || '';
+          return jsonRes({
+            success: true,
+            data: { id: deletedId },
+            message: 'Deleted user Pooja Iyer.',
+          });
+        }
+
         if (url.includes('/api/auth/users')) {
           return jsonRes({
             success: true,
             data: [
               { id: 'usr_1', name: 'Tejas Chauhan', email: 'admin@inboxinfotech.com', role, status: 'Active' },
+              { id: 'usr_5', name: 'Pooja Iyer', email: 'pooja@inboxinfotech.com', role: 'Sales', status: 'Active' },
             ],
           });
         }
@@ -222,23 +232,41 @@ describe('Component Suite: UI Primitives, Markdown Tables, Login & Role-Gated Ad
         return jsonRes({ success: true, data: [] });
       });
 
-    // 1) Regular Admin should NOT see Add Organization button
+    // 1) Regular Admin should NOT see Add Organization button or Delete User button
     localStorage.setItem('inbox_crm_auth_token_v2', 'test.jwt.token');
     globalThis.fetch = makeFetchMock('Admin') as unknown as typeof fetch;
     const adminRender = renderWithProviders(<AdminPanel />);
 
     await waitFor(() => expect(screen.getByText('Admin & Governance Console')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /add organization/i })).not.toBeInTheDocument();
+    expect(await screen.findByText('Pooja Iyer')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete pooja iyer/i })).not.toBeInTheDocument();
     adminRender.unmount();
 
-    // 2) Super Admin CAN open Add Organization modal and inspect Security & Audit Stream
-    globalThis.fetch = makeFetchMock('Super Admin') as unknown as typeof fetch;
+    // 2) Super Admin CAN open Add Organization modal, delete non-Super Admin users, and inspect Security & Audit Stream
+    const superAdminFetch = makeFetchMock('Super Admin');
+    globalThis.fetch = superAdminFetch as unknown as typeof fetch;
     renderWithProviders(<AdminPanel />);
 
     const addOrgBtn = await screen.findByRole('button', { name: /add organization/i });
     await user.click(addOrgBtn);
     expect(screen.getByText('Create an isolated CRM tenant workspace (Super Admin only).')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /cancel/i }));
+
+    const selfDeleteBtn = await screen.findByRole('button', { name: /delete tejas chauhan/i });
+    expect(selfDeleteBtn).toBeDisabled();
+
+    const poojaDeleteBtn = screen.getByRole('button', { name: /delete pooja iyer/i });
+    expect(poojaDeleteBtn).toBeEnabled();
+    await user.click(poojaDeleteBtn);
+    expect(await screen.findByText('Delete User Account')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^delete user$/i }));
+
+    await waitFor(() => expect(screen.queryByText('Pooja Iyer')).not.toBeInTheDocument());
+    expect(superAdminFetch).toHaveBeenCalledWith(
+      '/api/auth/users/usr_5',
+      expect.objectContaining({ method: 'DELETE' })
+    );
 
     await user.click(screen.getByRole('button', { name: /security & audit stream/i }));
     expect(await screen.findByText('Authenticated Super Admin Console Session')).toBeInTheDocument();

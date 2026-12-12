@@ -156,6 +156,24 @@ describe('API Contract & Integration Suite (Supertest)', () => {
         password: 'Password@123',
       });
     expect(dup.status).toBe(409);
+
+    // Super Admin cannot delete self / Super Admin account, but can delete created employee
+    const selfDel = await request(app)
+      .delete('/api/auth/users/usr_1')
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    expect(selfDel.status).toBe(400);
+
+    const createdUserId = reg.body.data.user.id;
+    const delRes = await request(app)
+      .delete(`/api/auth/users/${createdUserId}`)
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.id).toBe(createdUserId);
+
+    const afterDelList = await request(app)
+      .get('/api/auth/users')
+      .set('Authorization', `Bearer ${superAdminToken}`);
+    expect(afterDelList.body.data.some((u: any) => u.id === createdUserId)).toBe(false);
   });
 
   it('populates Security & Audit Event Stream with baseline and live mutations', async () => {
