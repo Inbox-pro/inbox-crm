@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { authenticateToken, AuthenticatedRequest } from '../middleware/auth';
+import { authenticateToken, requireRole, AuthenticatedRequest } from '../middleware/auth';
 import { asyncHandler, AppError } from '../utils/httpHelpers';
 import {
   getProviderStatuses,
@@ -40,6 +40,7 @@ router.post(
 
 router.post(
   '/draft-email',
+  requireRole('Super Admin', 'Admin', 'Manager', 'Sales', 'Support Executive', 'Marketing Executive'),
   asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     const data = await runDraftEmailCopilot(req);
     res.json({ success: true, data });
@@ -77,6 +78,7 @@ router.post(
 
 router.post(
   '/classify-ticket',
+  requireRole('Super Admin', 'Admin', 'Manager', 'Sales', 'Support Executive'),
   asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
     if (!String(req.body?.subject || req.body?.description || '').trim()) {
       throw new AppError(400, 'Ticket subject or description is required.');

@@ -33,6 +33,7 @@ import {
   saveAiChatSession,
 } from '../../utils/aiChatSessionStore';
 import { detectRequestedAutoActions } from '../../utils/crmDocumentExtractor';
+import { filterAutoActionsByPermission } from '../../utils/crmAiGuardrails';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -50,11 +51,12 @@ import {
  * across all authenticated CRM pages (in place of the Dashboard-only Quick Create FAB).
  */
 export const FloatingAiChatbot: React.FC = () => {
-  const { currentUser, currentOrg } = useAuth();
+  const { currentUser, currentOrg, hasPermission } = useAuth();
   const { showToast } = useToast();
   const { language: appLanguage } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
+  const isViewerRole = currentUser?.role === 'Viewer';
 
   const [chatLanguage, setChatLanguage] = useState<AiChatLanguage>(() => {
     if (typeof localStorage === 'undefined') return 'auto';
@@ -69,7 +71,7 @@ export const FloatingAiChatbot: React.FC = () => {
   const suggestedQuickActions = [
     ui.quickActions.hotLeads.label,
     ui.quickActions.riskAnalysis.label,
-    ui.quickActions.draftEmail.label,
+    isViewerRole ? ui.openTasksAction.label : ui.quickActions.draftEmail.label,
     ui.quickActions.pipelineAudit.label,
   ];
 
@@ -87,11 +89,11 @@ export const FloatingAiChatbot: React.FC = () => {
       suggestedActions: [
         strings.quickActions.hotLeads.label,
         strings.quickActions.riskAnalysis.label,
-        strings.quickActions.draftEmail.label,
+        isViewerRole ? strings.openTasksAction.label : strings.quickActions.draftEmail.label,
         strings.quickActions.pipelineAudit.label,
       ],
     }),
-    [currentUser?.name, currentUser?.role, currentOrg?.name, ui]
+    [currentUser?.name, currentUser?.role, currentOrg?.name, isViewerRole, ui]
   );
 
   const sessionScopeKey = `${currentOrg?.id || 'org_inbox_01'}:${currentUser?.id || 'guest'}:${currentUser?.role || 'Viewer'}`;
@@ -222,12 +224,15 @@ export const FloatingAiChatbot: React.FC = () => {
           dataUrl: attachment.dataUrl,
           language: chatLanguage,
         });
-        const autoActions = detectRequestedAutoActions(query);
+        const rawAutoActions = detectRequestedAutoActions(query);
+        const permittedActions = currentUser
+          ? filterAutoActionsByPermission(rawAutoActions, hasPermission)
+          : rawAutoActions;
         setMessages((prev) => [
           ...prev,
           {
             ...res.data,
-            autoActions: autoActions.length > 0 ? autoActions : undefined,
+            autoActions: permittedActions.length > 0 ? permittedActions : undefined,
           },
         ]);
         return;
