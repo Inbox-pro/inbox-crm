@@ -265,7 +265,7 @@ export async function createTicket(actor: any, body: any): Promise<StoreTicket> 
     title: `New Ticket ${ticket.ticketNumber}`,
     detail: `${ticket.subject} (${ticket.priority} • ${slaHours}h SLA)`,
     meta: `Assigned: ${ticket.assignedToName}`,
-    to: '/tickets',
+    to: `/tickets?open=${encodeURIComponent(ticket.id)}`,
     severity: priority === 'Urgent' || priority === 'High' ? 'high' : 'info',
   });
 
@@ -454,7 +454,7 @@ export async function escalateTicket(actor: any, ticketId: string, reason: strin
     title: `Ticket Escalated: ${updated.ticketNumber}`,
     detail: cleanReason,
     meta: `Level ${nextLevel} • ${updated.priority}`,
-    to: '/tickets',
+    to: `/tickets?open=${encodeURIComponent(updated.id)}`,
     severity: 'high',
   });
 
@@ -491,6 +491,15 @@ export async function resolveTicket(actor: any, ticketId: string, resolutionNote
     actorEmail: actor?.email,
     target: updated.subject,
     status: 'SUCCESS',
+  });
+
+  void recordNotification({
+    organizationId: orgId,
+    title: `Ticket Resolved: ${updated.ticketNumber}`,
+    detail: updated.subject,
+    meta: `Resolved by ${actor?.name || 'Support Agent'}`,
+    to: `/tickets?open=${encodeURIComponent(updated.id)}`,
+    severity: 'info',
   });
 
   return updated;
@@ -805,6 +814,14 @@ export async function createCampaign(actor: any, body: any): Promise<StoreCampai
   }
   invalidateEnterpriseCache(orgId);
   if (campaign.status === 'Active') {
+    void recordNotification({
+      organizationId: orgId,
+      title: `Campaign Launched: ${campaign.name}`,
+      detail: `${campaign.channel} • ${campaign.audienceCount} contacts`,
+      meta: campaign.segmentName || 'Marketing',
+      to: `/marketing?tab=campaigns&open=${encodeURIComponent(campaign.id)}`,
+      severity: 'info',
+    });
     void triggerMatchingWorkflows(orgId, 'campaign.launched', campaign, actor?.name);
   }
   return campaign;
@@ -1075,7 +1092,7 @@ export async function executeWorkflowRule(actor: any, workflowId: string, sample
     title: actionTitle,
     detail: actionDetail,
     meta: `Automation #${nextRunCount}`,
-    to: '/automation',
+    to: `/automation?open=${encodeURIComponent(wf.id)}`,
     severity: 'info',
   });
 
@@ -1439,6 +1456,16 @@ export async function createKnowledgeArticle(actor: any, body: any): Promise<Sto
     commitFallbackStore();
   }
   invalidateEnterpriseCache(orgId);
+  if (article.status === 'Published') {
+    void recordNotification({
+      organizationId: orgId,
+      title: `KB Published: ${article.title}`,
+      detail: article.category,
+      meta: `By ${article.authorName}`,
+      to: `/knowledge?open=${encodeURIComponent(article.id)}`,
+      severity: 'info',
+    });
+  }
   return article;
 }
 

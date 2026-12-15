@@ -56,6 +56,7 @@ export const AutomationHub: React.FC = () => {
   useEffect(() => {
     const paramTab = searchParams.get('tab');
     const openId = searchParams.get('open');
+    const paramSearch = searchParams.get('search');
     if (paramTab === 'api' && canManageIntegrations) setTab('api');
     else if (paramTab === 'workflows') setTab('workflows');
 
@@ -65,8 +66,23 @@ export const AutomationHub: React.FC = () => {
       const next = new URLSearchParams(searchParams);
       next.delete('open');
       setSearchParams(next, { replace: true });
+    } else if (paramSearch && workflows.length > 0) {
+      const needle = paramSearch.toLowerCase();
+      const matched = workflows.find(
+        (wf) =>
+          wf.name.toLowerCase().includes(needle) ||
+          wf.trigger.toLowerCase().includes(needle) ||
+          wf.description.toLowerCase().includes(needle)
+      );
+      if (matched) {
+        setTab('workflows');
+        setHighlightedWfId(matched.id);
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('search');
+      setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams, canManageIntegrations]);
+  }, [searchParams, setSearchParams, canManageIntegrations, workflows]);
 
   const handleToggleWorkflow = useCallback(
     async (wf: WorkflowRule) => {

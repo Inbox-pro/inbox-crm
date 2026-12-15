@@ -64,10 +64,12 @@ export const Marketing: React.FC = () => {
   useEffect(() => {
     const paramTab = searchParams.get('tab');
     const openId = searchParams.get('open');
+    const paramSearch = searchParams.get('search');
     if (paramTab === 'segments') setTab('segments');
     else if (paramTab === 'campaigns') setTab('campaigns');
 
-    if (openId) {
+    const hasLoaded = segments.length > 0 || campaigns.length > 0;
+    if (openId && hasLoaded) {
       if (segments.some((s) => s.id === openId)) {
         setTab('segments');
         setExpandedSegmentId(openId);
@@ -77,6 +79,20 @@ export const Marketing: React.FC = () => {
       }
       const next = new URLSearchParams(searchParams);
       next.delete('open');
+      setSearchParams(next, { replace: true });
+    } else if (paramSearch && hasLoaded) {
+      const needle = paramSearch.toLowerCase();
+      const matchedCmp = campaigns.find((c) => c.name.toLowerCase().includes(needle));
+      const matchedSeg = segments.find((s) => s.name.toLowerCase().includes(needle));
+      if (matchedCmp) {
+        setTab('campaigns');
+        setHighlightedCampaignId(matchedCmp.id);
+      } else if (matchedSeg) {
+        setTab('segments');
+        setExpandedSegmentId(matchedSeg.id);
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('search');
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams, segments, campaigns]);
