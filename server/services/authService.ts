@@ -466,7 +466,15 @@ export async function updateUserAccess(
 
   if (!targetUserId) throw new AppError(400, 'User ID is required.');
 
-  const validRoles = new Set(['Super Admin', 'Admin', 'Manager', 'Sales', 'Viewer']);
+  const validRoles = new Set([
+    'Super Admin',
+    'Admin',
+    'Manager',
+    'Sales',
+    'Support Executive',
+    'Marketing Executive',
+    'Viewer',
+  ]);
   if (requestedRole !== undefined && !validRoles.has(requestedRole)) {
     throw new AppError(400, `Invalid role "${requestedRole}".`);
   }

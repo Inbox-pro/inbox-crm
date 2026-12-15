@@ -40,6 +40,7 @@ import {
   extractTextFromImageDataUrl,
   extractTextFromUploadedDocument,
 } from '../utils/documentTextExtractor';
+import { listKnowledgeArticles, listTickets } from './enterpriseService';
 
 export type AiProviderId = string;
 
@@ -1536,5 +1537,231 @@ export async function runAnalyzeDocumentCopilot(req: AuthenticatedRequest) {
       getNextStepSuggestions(`${prompt}\n${finalText}`, resolvedLang)
     ),
     extractedData,
+  };
+}
+
+export async function runClassifyTicketCopilot(req: AuthenticatedRequest) {
+  const subject = String(req.body?.subject || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const text = `${subject}\n${description}`.toLowerCase();
+
+  let category = 'General Inquiry';
+  let suggestedTeam = 'Customer Success';
+  if (/sso|saml|login|auth|password|token|403|permission|rbac/.test(text)) {
+    category = 'Authentication & SSO';
+    suggestedTeam = 'Identity & Platform Engineering';
+  } else if (/invoice|bill|payment|gst|pricing|refund|subscription|seat/.test(text)) {
+    category = 'Billing & Licensing';
+    suggestedTeam = 'Finance Operations';
+  } else if (/api|webhook|sync|export|import|integration|database/.test(text)) {
+    category = 'API & Integrations';
+    suggestedTeam = 'Developer Support';
+  } else if (/bug|crash|error|slow|500|latency|ui/.test(text)) {
+    category = 'Technical Bug';
+    suggestedTeam = 'L2 Product Engineering';
+  }
+
+  let priority: 'Low' | 'Medium' | 'High' | 'Urgent' = 'Medium';
+  let slaHours = 24;
+  if (/urgent|critical|outage|down|blocked|production|403|500|sso/.test(text)) {
+    priority = 'Urgent';
+    slaHours = 2;
+  } else if (/escalat|fail|error|broken|asap|deadline/.test(text)) {
+    priority = 'High';
+    slaHours = 8;
+  } else if (/question|how to|clarification|guide/.test(text)) {
+    priority = 'Low';
+    slaHours = 72;
+  }
+
+  return {
+    category,
+    priority,
+    slaHours,
+    suggestedTeam,
+    confidence: 0.89,
+    provider: 'crm-ticket-classifier',
+    rationale: `Classified under "${category}" with ${priority} priority (${slaHours}h SLA) for ${suggestedTeam}.`,
+  };
+}
+
+export async function runSentimentCopilot(req: AuthenticatedRequest) {
+  const text = String(req.body?.text || '').trim();
+  const lower = text.toLowerCase();
+  const positiveSignals = ['thank', 'great', 'happy', 'helpful', 'excellent', 'smooth', 'love', 'resolved', 'appreciate', 'good'];
+  const negativeSignals = ['angry', 'frustrated', 'fail', 'failing', 'broken', 'cancel', 'churn', 'worst', 'slow', 'unacceptable', 'blocked', 'issue', 'delay', 'bug', 'error'];
+
+  const matchedPositive = positiveSignals.filter((w) => lower.includes(w));
+  const matchedNegative = negativeSignals.filter((w) => lower.includes(w));
+  let score = 60 + matchedPositive.length * 10 - matchedNegative.length * 14;
+  score = Math.max(5, Math.min(98, score));
+
+  const sentiment: 'Positive' | 'Neutral' | 'Negative' =
+    score >= 65 ? 'Positive' : score <= 42 ? 'Negative' : 'Neutral';
+
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  let summary = `Detected **${sentiment}** customer sentiment (**${score}/100**).`;
+  let provider = 'crm-sentiment-engine';
+
+  if (process.env.NODE_ENV !== 'test' && apiKey && !isPlaceholderKey(apiKey)) {
+    const res = await callGroqCompletion(
+      apiKey,
+      DEFAULT_GROQ_MODEL,
+      'Analyze customer message sentiment concisely in 2 bullet points with tone and recommended agent response.',
+      text.slice(0, 4000),
+      4500,
+      250
+    );
+    if (res?.text) {
+      summary = res.text;
+      provider = res.provider;
+    }
+  }
+
+  return {
+    sentiment,
+    score,
+    indicators: [...matchedNegative.map((w) => `Risk: ${w}`), ...matchedPositive.map((w) => `Positive: ${w}`)].slice(0, 6),
+    summary,
+    provider,
+  };
+}
+
+export async function runSummarizeConversationCopilot(req: AuthenticatedRequest) {
+  const transcript = String(req.body?.text || '').trim();
+  const title = String(req.body?.title || 'Customer Interaction').trim();
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+
+  if (process.env.NODE_ENV !== 'test' && apiKey && !isPlaceholderKey(apiKey)) {
+    const res = await callGroqCompletion(
+      apiKey,
+      DEFAULT_GROQ_MODEL,
+      'Summarize the customer conversation in clean Markdown with 3 sections: **Summary**, **Key Customer Intent**, and **Action Items**.',
+      `Topic: ${title}\n\nConversation:\n${transcript.slice(0, 8000)}`,
+      6000,
+      450
+    );
+    if (res?.text) {
+      return buildAiMessagePayload('ai_summary', res.text, res.provider, [], []);
+    }
+  }
+
+  const lines = transcript.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const bulletSummary = lines.slice(0, 5).map((l) => `- ${l.slice(0, 140)}`).join('\n');
+  const fallbackText = `### Conversation Summary: ${title}\n\n${bulletSummary || '- No conversation notes supplied.'}\n\n**Recommended Next Action**\n- Confirm resolution timeline and log follow-up owner.`;
+  return buildAiMessagePayload('ai_summary', fallbackText, 'crm-conversation-summarizer', [], []);
+}
+
+export async function runChurnPredictionCopilot(req: AuthenticatedRequest) {
+  const orgId = req.user?.organizationId;
+  const tickets = await listTickets(orgId, {});
+  let companies: Array<{ name: string; status: string }> = [];
+  if (isDbConnected()) {
+    companies = await getDb().company.findMany({
+      where: { organizationId: getOrgWhere(orgId) },
+      select: { name: true, status: true },
+      take: 30,
+    });
+  } else {
+    const { MOCK_COMPANIES } = await import('../../src/mock/companies');
+    const orgIds = getOrgIds(orgId);
+    companies = MOCK_COMPANIES.filter((c) => orgIds.includes(c.organizationId)).map((c) => ({
+      name: c.name,
+      status: c.status,
+    }));
+  }
+
+  const atRiskAccounts = companies.map((c) => {
+    const openOrEscalated = tickets.filter(
+      (t) =>
+        (t.relatedCompanyName && t.relatedCompanyName.toLowerCase() === String(c.name).toLowerCase()) &&
+        t.status !== 'Resolved' &&
+        t.status !== 'Closed'
+    );
+    const hasNegSentiment = openOrEscalated.some((t) => t.sentiment === 'Negative');
+    let riskScore = c.status === 'Churned' ? 92 : c.status === 'Prospect' ? 30 : 22;
+    riskScore += openOrEscalated.length * 18 + (hasNegSentiment ? 16 : 0);
+    riskScore = Math.min(96, riskScore);
+    const tier = riskScore >= 70 ? 'High Risk' : riskScore >= 45 ? 'Medium Risk' : 'Healthy';
+    return {
+      company: c.name,
+      status: c.status,
+      openTickets: openOrEscalated.length,
+      riskScore,
+      tier,
+      action:
+        riskScore >= 70
+          ? 'Schedule immediate executive QBR & resolve open escalations'
+          : riskScore >= 45
+          ? 'Proactive Customer Success check-in within 72h'
+          : 'Maintain standard adoption cadence',
+    };
+  });
+
+  atRiskAccounts.sort((a, b) => b.riskScore - a.riskScore);
+  const topRows = atRiskAccounts.slice(0, 8);
+  const table = [
+    '| Account | Status | Open Tickets | Churn Risk | Tier | Retention Playbook |',
+    '| :--- | :--- | :---: | :---: | :--- | :--- |',
+    ...topRows.map(
+      (r) => `| ${r.company} | ${r.status} | ${r.openTickets} | ${r.riskScore}% | ${r.tier} | ${r.action} |`
+    ),
+  ].join('\n');
+
+  const text = `### Predictive Customer Churn & Retention Forecast\n\nEvaluated **${atRiskAccounts.length}** organization accounts against open support escalations, negative ticket sentiment, and lifecycle status.\n\n${table}`;
+  return {
+    ...buildAiMessagePayload('ai_churn', text, 'crm-churn-predictor', [], []),
+    accounts: topRows,
+  };
+}
+
+export async function runKnowledgeBaseAssistantCopilot(req: AuthenticatedRequest) {
+  const question = String(req.body?.question || req.body?.prompt || '').trim();
+  const articles = await listKnowledgeArticles(req.user?.organizationId);
+  const published = articles.filter((a) => a.status === 'Published');
+  const qTokens = question.toLowerCase().split(/\s+/).filter((t) => t.length > 2);
+
+  const ranked = published
+    .map((a) => {
+      const hay = `${a.title} ${a.category} ${a.content} ${a.tags.join(' ')}`.toLowerCase();
+      const hits = qTokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 1 : 0), 0);
+      return { article: a, hits };
+    })
+    .sort((a, b) => b.hits - a.hits);
+
+  const topMatches = ranked.filter((r) => r.hits > 0).slice(0, 3).map((r) => r.article);
+  const sources = topMatches.length > 0 ? topMatches : published.slice(0, 2);
+
+  const contextBlock = sources
+    .map((s) => `Title: ${s.title}\nCategory: ${s.category}\nContent: ${s.content}`)
+    .join('\n\n---\n\n');
+
+  const apiKey = process.env.GROQ_API_KEY?.trim();
+  let answerText =
+    sources.length > 0
+      ? `Based on our Knowledge Base:\n\n${sources
+          .map((s) => `**${s.title}** (${s.category})\n> ${s.content}`)
+          .join('\n\n')}`
+      : 'No published Knowledge Base articles were found for this organization yet. Publish an article to ground AI answers.';
+  let provider = 'crm-kb-rag';
+
+  if (process.env.NODE_ENV !== 'test' && apiKey && !isPlaceholderKey(apiKey) && sources.length > 0) {
+    const res = await callGroqCompletion(
+      apiKey,
+      DEFAULT_GROQ_MODEL,
+      'You are the Inbox CRM Knowledge Base Assistant. Answer the user question using ONLY the provided Knowledge Base articles and cite the exact article titles.',
+      `Question: ${question}\n\nKNOWLEDGE BASE EXCERPTS:\n${contextBlock}`,
+      6000,
+      600
+    );
+    if (res?.text) {
+      answerText = res.text;
+      provider = res.provider;
+    }
+  }
+
+  return {
+    ...buildAiMessagePayload('ai_kb', answerText, provider, [], []),
+    sources: sources.map((s) => ({ id: s.id, title: s.title, category: s.category })),
   };
 }

@@ -6,12 +6,17 @@ import {
   DollarSign,
   CheckCircle2,
   Filter,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { KpiCard } from '../components/common/KpiCard';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { DashboardChartsSection } from '../components/dashboard/DashboardChartsSection';
 import { DashboardActionFeeds } from '../components/dashboard/DashboardActionFeeds';
+import { DashboardPulseWidgets } from '../components/dashboard/DashboardPulseWidgets';
+import { DashboardCustomizeModal } from '../components/dashboard/DashboardCustomizeModal';
 import { reportsService, resolveAnchoredPeriodStart, ReportsData } from '../services/reportsService';
+import { ticketsService } from '../services/ticketsService';
+import { marketingService } from '../services/marketingService';
 import { dealsService } from '../services/dealsService';
 import { tasksService } from '../services/tasksService';
 import { activitiesService } from '../services/activitiesService';
@@ -23,7 +28,14 @@ import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
 import { useCrmActions } from '../context/CrmStoreContext';
 import { useLanguage } from '../context/LanguageContext';
-import { Activity, Deal, Lead, Task } from '../types';
+import { Activity, DashboardWidgetConfig, Deal, Lead, Task } from '../types';
+
+const DEFAULT_WIDGETS: DashboardWidgetConfig[] = [
+  { id: 'kpis', label: 'Executive KPI Ribbon', visible: true },
+  { id: 'support_marketing', label: 'Support SLA & Marketing Pulse', visible: true },
+  { id: 'charts', label: 'Revenue & Pipeline Charts', visible: true },
+  { id: 'action_feeds', label: 'Action Feeds, Top Leads & Tasks', visible: true },
+];
 
 export const Dashboard: React.FC = () => {
   const [dateRange, setDateRange] = useState('This Month');
@@ -34,10 +46,35 @@ export const Dashboard: React.FC = () => {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [topLeads, setTopLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isCustomizeOpen, setIsCustomizeOpen] = useState(false);
+  const [supportSummary, setSupportSummary] = useState<{ openTickets: number; slaComplianceRate: number; avgResolutionHours: number } | null>(null);
+  const [marketingSummary, setMarketingSummary] = useState<{ activeCampaigns: number; totalSegmentedAudience: number; totalCampaignConversions: number } | null>(null);
 
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { currentOrg } = useAuth();
+  const { currentOrg, currentUser } = useAuth();
+  const widgetStorageKey = `inbox_crm_dashboard_widgets_${currentUser?.id || 'default'}`;
+  const [widgets, setWidgets] = useState<DashboardWidgetConfig[]>(() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(widgetStorageKey) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return DEFAULT_WIDGETS;
+  });
+
+  const saveWidgets = (next: DashboardWidgetConfig[]) => {
+    setWidgets(next);
+    try {
+      localStorage.setItem(widgetStorageKey, JSON.stringify(next));
+    } catch {
+      // Ignore quota errors
+    }
+  };
   const { publishNotifications } = useCrmActions();
   const { t, tPeriod } = useLanguage();
   const requestIdRef = useRef(0);
@@ -76,6 +113,23 @@ export const Dashboard: React.FC = () => {
       setTasks(openTasks);
       setActivities(actRes.data || []);
       setTopLeads(leadRes.data || []);
+
+      if (repRes.data?.supportMetrics || repRes.data?.marketingMetrics) {
+        if (repRes.data.supportMetrics) setSupportSummary(repRes.data.supportMetrics);
+        if (repRes.data.marketingMetrics) setMarketingSummary(repRes.data.marketingMetrics);
+      } else {
+        void Promise.all([ticketsService.getSummary(), marketingService.getSummary()])
+          .then(([tktSum, mktSum]) => {
+            if (reqId !== requestIdRef.current) return;
+            if (tktSum.success && tktSum.data && !Array.isArray(tktSum.data)) {
+              setSupportSummary(tktSum.data);
+            }
+            if (mktSum.success && mktSum.data && !Array.isArray(mktSum.data)) {
+              setMarketingSummary(mktSum.data);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -244,8 +298,16 @@ export const Dashboard: React.FC = () => {
           </p>
         </div>
 
-        {/* Period Filter */}
+        {/* Period Filter & Customize */}
         <div className="flex items-center gap-2 flex-wrap max-w-full">
+          <button
+            type="button"
+            onClick={() => setIsCustomizeOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Customize</span>
+          </button>
           <div className="flex flex-wrap items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-1 text-xs shadow-xs max-w-full">
             <Filter className="w-3.5 h-3.5 text-slate-400 ml-2 mr-1 shrink-0" />
             {(['This Week', 'This Month', 'This Quarter', 'Year to Date'] as const).map((period) => (
@@ -265,74 +327,102 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Executive KPI Ribbon */}
-      {loading && !reports ? (
-        <LoadingSkeleton count={4} type="cards" />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 min-w-0">
-          <KpiCard
-            id="kpi-pipeline-value"
-            title={t('dashboard.pipeline_value', 'Total Pipeline Value')}
-            value={`₹${summary?.totalPipelineLakhs ?? 0}L`}
-            change={12.4}
-            icon={TrendingUp}
-            iconBg="bg-indigo-50 dark:bg-indigo-950/50"
-            iconColor="text-indigo-600 dark:text-indigo-400"
-            onClick={() => navigate('/deals')}
-          />
-          <KpiCard
-            id="kpi-won-revenue"
-            title={t('dashboard.won_revenue', 'Won Revenue')}
-            value={`₹${summary?.wonRevenueLakhs ?? 0}L`}
-            change={summary?.quotaAttainmentPercent ?? 0}
-            icon={DollarSign}
-            iconBg="bg-emerald-50 dark:bg-emerald-950/50"
-            iconColor="text-emerald-600 dark:text-emerald-400"
-            onClick={() => navigate('/reports')}
-          />
-          <KpiCard
-            id="kpi-active-leads"
-            title={t('dashboard.active_leads', 'Active Leads')}
-            value={(summary?.activeLeadsCount ?? 0).toLocaleString()}
-            change={14.8}
-            icon={Users}
-            iconBg="bg-blue-50 dark:bg-blue-950/50"
-            iconColor="text-blue-600 dark:text-blue-400"
-            onClick={() => navigate('/leads')}
-          />
-          <KpiCard
-            id="kpi-conversion-rate"
-            title={t('dashboard.conversion_rate', 'Win Conversion Rate')}
-            value={`${summary?.winRatePercent ?? 0}%`}
-            change={3.2}
-            icon={CheckCircle2}
-            iconBg="bg-amber-50 dark:bg-amber-950/50"
-            iconColor="text-amber-600 dark:text-amber-400"
-            onClick={() => navigate('/reports')}
-          />
-        </div>
-      )}
+      {widgets
+        .filter((w) => w.visible)
+        .map((w) => {
+          if (w.id === 'kpis') {
+            return loading && !reports ? (
+              <LoadingSkeleton key={w.id} count={4} type="cards" />
+            ) : (
+              <div key={w.id} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 min-w-0">
+                <KpiCard
+                  id="kpi-pipeline-value"
+                  title={t('dashboard.pipeline_value', 'Total Pipeline Value')}
+                  value={`₹${summary?.totalPipelineLakhs ?? 0}L`}
+                  change={12.4}
+                  icon={TrendingUp}
+                  iconBg="bg-indigo-50 dark:bg-indigo-950/50"
+                  iconColor="text-indigo-600 dark:text-indigo-400"
+                  onClick={() => navigate('/deals')}
+                />
+                <KpiCard
+                  id="kpi-won-revenue"
+                  title={t('dashboard.won_revenue', 'Won Revenue')}
+                  value={`₹${summary?.wonRevenueLakhs ?? 0}L`}
+                  change={summary?.quotaAttainmentPercent ?? 0}
+                  icon={DollarSign}
+                  iconBg="bg-emerald-50 dark:bg-emerald-950/50"
+                  iconColor="text-emerald-600 dark:text-emerald-400"
+                  onClick={() => navigate('/reports')}
+                />
+                <KpiCard
+                  id="kpi-active-leads"
+                  title={t('dashboard.active_leads', 'Active Leads')}
+                  value={(summary?.activeLeadsCount ?? 0).toLocaleString()}
+                  change={14.8}
+                  icon={Users}
+                  iconBg="bg-blue-50 dark:bg-blue-950/50"
+                  iconColor="text-blue-600 dark:text-blue-400"
+                  onClick={() => navigate('/leads')}
+                />
+                <KpiCard
+                  id="kpi-conversion-rate"
+                  title={t('dashboard.conversion_rate', 'Win Conversion Rate')}
+                  value={`${summary?.winRatePercent ?? 0}%`}
+                  change={3.2}
+                  icon={CheckCircle2}
+                  iconBg="bg-amber-50 dark:bg-amber-950/50"
+                  iconColor="text-amber-600 dark:text-amber-400"
+                  onClick={() => navigate('/reports')}
+                />
+              </div>
+            );
+          }
+          if (w.id === 'support_marketing') {
+            return (
+              <DashboardPulseWidgets
+                key={w.id}
+                supportSummary={supportSummary}
+                marketingSummary={marketingSummary}
+              />
+            );
+          }
+          if (w.id === 'charts') {
+            return (
+              <DashboardChartsSection
+                key={w.id}
+                dateRange={dateRange}
+                reports={reports}
+                chartRevenueData={chartRevenueData}
+                maxStageVal={maxStageVal}
+                forecastSharePercent={forecastSharePercent}
+                onNavigateDeals={() => navigate('/deals')}
+              />
+            );
+          }
+          return (
+            <DashboardActionFeeds
+              key={w.id}
+              dateRange={dateRange}
+              reports={reports}
+              urgentDealAlerts={urgentDealAlerts}
+              activities={filteredActivities}
+              topLeads={filteredTopLeads}
+              tasks={filteredTasks}
+              totalOpenTasks={filteredOpenTasksAll.length || totalOpenTasks}
+              onNavigate={navigate}
+              onConvertLead={handleConvertLead}
+              onToggleTask={handleToggleTask}
+            />
+          );
+        })}
 
-      <DashboardChartsSection
-        dateRange={dateRange}
-        reports={reports}
-        chartRevenueData={chartRevenueData}
-        maxStageVal={maxStageVal}
-        forecastSharePercent={forecastSharePercent}
-        onNavigateDeals={() => navigate('/deals')}
-      />
-
-      <DashboardActionFeeds
-        dateRange={dateRange}
-        reports={reports}
-        urgentDealAlerts={urgentDealAlerts}
-        activities={filteredActivities}
-        topLeads={filteredTopLeads}
-        tasks={filteredTasks}
-        totalOpenTasks={filteredOpenTasksAll.length || totalOpenTasks}
-        onNavigate={navigate}
-        onConvertLead={handleConvertLead}
-        onToggleTask={handleToggleTask}
+      <DashboardCustomizeModal
+        isOpen={isCustomizeOpen}
+        onClose={() => setIsCustomizeOpen(false)}
+        widgets={widgets}
+        defaultWidgets={DEFAULT_WIDGETS}
+        onSaveWidgets={saveWidgets}
       />
     </div>
   );

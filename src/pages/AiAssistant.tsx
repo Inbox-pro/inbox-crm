@@ -401,6 +401,25 @@ export const AiAssistant: React.FC = () => {
           </label>
           <button
             type="button"
+            disabled={isTyping}
+            onClick={async () => {
+              setIsTyping(true);
+              try {
+                const res = await aiService.predictChurn();
+                if (res.success && res.data) {
+                  setMessages((prev) => [...prev, res.data]);
+                }
+              } finally {
+                setIsTyping(false);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900/50 rounded-lg transition-colors border border-purple-200 dark:border-purple-800 cursor-pointer"
+          >
+            <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Churn Forecast</span>
+          </button>
+          <button
+            type="button"
             onClick={handleClearChat}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors border border-slate-200 dark:border-slate-700"
             title={t('ai.clear_chat', 'Reset Conversation')}

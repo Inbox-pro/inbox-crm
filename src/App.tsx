@@ -23,6 +23,10 @@ const Tasks = lazy(() => pageLoaders.tasks().then((m) => ({ default: m.Tasks }))
 const Activities = lazy(() => pageLoaders.activities().then((m) => ({ default: m.Activities })));
 const Reports = lazy(() => pageLoaders.reports().then((m) => ({ default: m.Reports })));
 const AiAssistant = lazy(() => pageLoaders.ai().then((m) => ({ default: m.AiAssistant })));
+const Tickets = lazy(() => pageLoaders.tickets().then((m) => ({ default: m.Tickets })));
+const Marketing = lazy(() => pageLoaders.marketing().then((m) => ({ default: m.Marketing })));
+const KnowledgeBase = lazy(() => pageLoaders.knowledge().then((m) => ({ default: m.KnowledgeBase })));
+const AutomationHub = lazy(() => pageLoaders.automation().then((m) => ({ default: m.AutomationHub })));
 const Settings = lazy(() => pageLoaders.settings().then((m) => ({ default: m.Settings })));
 
 export default function App() {
@@ -58,6 +62,17 @@ export default function App() {
                         <Route path="/tasks" element={<Tasks />} />
                         <Route path="/activities" element={<Activities />} />
                         <Route path="/reports" element={<Reports />} />
+                        <Route path="/tickets" element={<Tickets />} />
+                        <Route path="/marketing" element={<Marketing />} />
+                        <Route path="/knowledge" element={<KnowledgeBase />} />
+                        <Route
+                          path="/automation"
+                          element={
+                            <ProtectedRoute allowedRoles={['Super Admin', 'Admin', 'Manager']}>
+                              <AutomationHub />
+                            </ProtectedRoute>
+                          }
+                        />
                         <Route path="/ai-assistant" element={<AiAssistant />} />
                         <Route path="/ai" element={<Navigate to="/ai-assistant" replace />} />
                         <Route
