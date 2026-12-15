@@ -5,7 +5,8 @@ import { MarketingCampaign } from '../../types';
 interface CampaignsGridProps {
   campaigns: MarketingCampaign[];
   highlightedId?: string | null;
-  canManage: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onSelectSegment: (segmentId: string) => void;
   onToggleStatus: (campaign: MarketingCampaign) => void;
   onDelete: (id: string) => void;
@@ -14,7 +15,8 @@ interface CampaignsGridProps {
 export const CampaignsGrid: React.FC<CampaignsGridProps> = React.memo(({
   campaigns,
   highlightedId,
-  canManage,
+  canUpdate,
+  canDelete,
   onSelectSegment,
   onToggleStatus,
   onDelete,
@@ -88,22 +90,26 @@ export const CampaignsGrid: React.FC<CampaignsGridProps> = React.memo(({
               </div>
             </div>
 
-            {canManage && (
+            {(canUpdate || canDelete) && (
               <div className="flex justify-end gap-3 pt-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onToggleStatus(c)}
-                  className="text-blue-600 hover:underline cursor-pointer"
-                >
-                  {c.status === 'Active' ? 'Pause' : 'Activate'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(c.id)}
-                  className="text-rose-600 hover:underline cursor-pointer"
-                >
-                  Delete
-                </button>
+                {canUpdate && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleStatus(c)}
+                    className="text-blue-600 hover:underline cursor-pointer"
+                  >
+                    {c.status === 'Active' ? 'Pause' : 'Activate'}
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(c.id)}
+                    className="text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             )}
           </div>

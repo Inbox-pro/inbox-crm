@@ -2,7 +2,7 @@ import { Request } from 'express';
 import jwt from 'jsonwebtoken';
 import { config, isSuperAdminEmail, resolveEffectiveRole } from '../config';
 import { getDb, getDatabaseName, isDbConnected, safeUserSelect, stripPasswordHash } from '../db/connection';
-import { usersDb } from '../db/usersDb';
+import { Role, usersDb } from '../db/usersDb';
 import { getOrgWhere } from '../utils/activityLogger';
 import { performanceCache } from '../utils/performanceCache';
 import { hashPassword, verifyPassword } from '../utils/passwordHash';
@@ -276,7 +276,7 @@ export async function registerUser(
   }
 
   const baseRole = invokerAdmin ? role || 'Sales' : existingCount === 0 ? 'Admin' : 'Sales';
-  const assignedRole = resolveEffectiveRole(cleanEmail, baseRole);
+  const assignedRole = resolveEffectiveRole(cleanEmail, baseRole) as Role;
 
   const requestedHeaderOrg =
     typeof req.headers['x-organization-id'] === 'string' && req.headers['x-organization-id'].trim()

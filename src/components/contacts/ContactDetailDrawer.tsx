@@ -16,6 +16,7 @@ import {
   Twitter,
 } from 'lucide-react';
 import { Activity, Contact, Role, SupportTicket, Task } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { ContactDetail } from '../../services/contactsService';
 import { ticketsService } from '../../services/ticketsService';
 import { Avatar } from '../common/Avatar';
@@ -55,10 +56,13 @@ export const ContactDetailDrawer: React.FC<ContactDetailDrawerProps> = React.mem
   onQuickTask,
 }) => {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canReadTickets = hasPermission('tickets.read');
+  const canCreateTicket = hasPermission('tickets.create');
   const [contactTickets, setContactTickets] = useState<SupportTicket[]>([]);
 
   useEffect(() => {
-    if (!isOpen || !contact?.name) {
+    if (!isOpen || !contact?.name || !canReadTickets) {
       setContactTickets([]);
       return;
     }
@@ -83,7 +87,7 @@ export const ContactDetailDrawer: React.FC<ContactDetailDrawerProps> = React.mem
     return () => {
       cancelled = true;
     };
-  }, [isOpen, contact?.name]);
+  }, [isOpen, contact?.name, canReadTickets]);
 
   const handleOpenCompany = () => {
     if (!contact) return;
@@ -213,7 +217,7 @@ export const ContactDetailDrawer: React.FC<ContactDetailDrawerProps> = React.mem
               </button>
             )}
 
-            {role !== 'Viewer' && (
+            {canCreateTicket && (
               <button
                 type="button"
                 onClick={() => {

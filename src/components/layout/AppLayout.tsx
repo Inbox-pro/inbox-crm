@@ -68,9 +68,16 @@ export const AppLayout: React.FC = () => {
 
   const canManageSettings = hasPermission('settings.manage');
   const canCreateLead = hasPermission('leads.create');
-  const visibleShortcuts = QUICK_NAV_SHORTCUTS.filter(
-    (s) => s.to !== '/settings' || canManageSettings
-  );
+  const visibleShortcuts = QUICK_NAV_SHORTCUTS.filter((s) => {
+    if (s.to === '/deals') return hasPermission('deals.read');
+    if (s.to === '/leads') return hasPermission('leads.read');
+    if (s.to === '/contacts') return hasPermission('contacts.read');
+    if (s.to === '/companies') return hasPermission('companies.read');
+    if (s.to === '/tasks') return hasPermission('tasks.read');
+    if (s.to === '/reports') return hasPermission('reports.read');
+    if (s.to === '/settings') return canManageSettings;
+    return true;
+  });
 
   const { showToast } = useToast();
   const navigate = useNavigate();

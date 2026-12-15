@@ -16,6 +16,7 @@ import {
   Users2,
 } from 'lucide-react';
 import { Company, Contact, Deal, Role, SupportTicket } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { ticketsService } from '../../services/ticketsService';
 import { Avatar } from '../common/Avatar';
 import { Drawer } from '../common/Drawer';
@@ -62,11 +63,15 @@ export const CompanyDetailDrawer: React.FC<CompanyDetailDrawerProps> = React.mem
   onQuickTask,
 }) => {
   const navigate = useNavigate();
+  const { hasPermission } = useAuth();
+  const canReadDeals = hasPermission('deals.read');
+  const canReadTickets = hasPermission('tickets.read');
+  const canCreateTicket = hasPermission('tickets.create');
   const [associatedTickets, setAssociatedTickets] = useState<SupportTicket[]>([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !company?.name) {
+    if (!isOpen || !company?.name || !canReadTickets) {
       setAssociatedTickets([]);
       return;
     }
@@ -95,7 +100,7 @@ export const CompanyDetailDrawer: React.FC<CompanyDetailDrawerProps> = React.mem
     return () => {
       cancelled = true;
     };
-  }, [isOpen, company?.name]);
+  }, [isOpen, company?.name, canReadTickets]);
 
   const totalPipelineValue = associatedDeals.reduce((sum, d) => sum + (d.value || 0), 0);
 
@@ -106,16 +111,24 @@ export const CompanyDetailDrawer: React.FC<CompanyDetailDrawerProps> = React.mem
       label: `Contacts (${associatedContacts.length})`,
       icon: <Users2 className="w-3.5 h-3.5" />,
     },
-    {
-      id: 'deals',
-      label: `Deals (${associatedDeals.length})`,
-      icon: <DollarSign className="w-3.5 h-3.5" />,
-    },
-    {
-      id: 'tickets',
-      label: `Tickets (${associatedTickets.length})`,
-      icon: <LifeBuoy className="w-3.5 h-3.5" />,
-    },
+    ...(canReadDeals
+      ? [
+          {
+            id: 'deals' as CompanyDrawerTab,
+            label: `Deals (${associatedDeals.length})`,
+            icon: <DollarSign className="w-3.5 h-3.5" />,
+          },
+        ]
+      : []),
+    ...(canReadTickets
+      ? [
+          {
+            id: 'tickets' as CompanyDrawerTab,
+            label: `Tickets (${associatedTickets.length})`,
+            icon: <LifeBuoy className="w-3.5 h-3.5" />,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -198,7 +211,7 @@ export const CompanyDetailDrawer: React.FC<CompanyDetailDrawerProps> = React.mem
                 </button>
               )}
 
-              {role !== 'Viewer' && (
+              {canCreateTicket && (
                 <button
                   type="button"
                   onClick={() => {
@@ -488,7 +501,7 @@ export const CompanyDetailDrawer: React.FC<CompanyDetailDrawerProps> = React.mem
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       Support cases for {company.name}
                     </span>
-                    {role !== 'Viewer' && (
+                    {canCreateTicket && (
                       <button
                         type="button"
                         onClick={() => {

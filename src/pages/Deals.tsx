@@ -52,7 +52,7 @@ export const Deals: React.FC = () => {
   const { showToast } = useToast();
   const { hasPermission, currentUser, currentOrg } = useAuth();
   const [searchParams] = useSearchParams();
-  const canDragDeals = Boolean(currentUser);
+  const canDragDeals = hasPermission('deals.create') || hasPermission('deals.update');
 
   const initialStage = (searchParams.get('stage') as DealStage) || 'All';
   const initialOwnerId = searchParams.get('ownerId') || 'All';

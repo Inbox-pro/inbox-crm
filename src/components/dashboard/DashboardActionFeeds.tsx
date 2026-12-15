@@ -22,6 +22,9 @@ interface DashboardActionFeedsProps {
   topLeads: Lead[];
   tasks: Task[];
   totalOpenTasks: number;
+  canConvertLeads?: boolean;
+  canUpdateTasks?: boolean;
+  canViewDeals?: boolean;
   onNavigate: (to: string) => void;
   onConvertLead: (leadId: string, leadName: string) => void;
   onToggleTask: (taskId: string) => void;
@@ -39,6 +42,9 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
   topLeads,
   tasks,
   totalOpenTasks,
+  canConvertLeads = true,
+  canUpdateTasks = true,
+  canViewDeals = true,
   onNavigate,
   onConvertLead,
   onToggleTask,
@@ -49,6 +55,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+        {canViewDeals && (
         <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
             <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white">
@@ -104,6 +111,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
             </div>
           )}
         </div>
+        )}
 
         <div className="min-w-0 overflow-hidden bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
@@ -202,13 +210,17 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                     </p>
                     <div className="flex items-center justify-end gap-2 mt-0.5 text-xs">
                       {lead.status !== 'Converted' ? (
-                        <button
-                          type="button"
-                          onClick={() => onConvertLead(lead.id, lead.name)}
-                          className="text-blue-600 dark:text-blue-400 font-medium hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                        >
-                          {t('leads.convert', 'Convert')} <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                        </button>
+                        canConvertLeads ? (
+                          <button
+                            type="button"
+                            onClick={() => onConvertLead(lead.id, lead.name)}
+                            className="text-blue-600 dark:text-blue-400 font-medium hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                          >
+                            {t('leads.convert', 'Convert')} <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">{tStatus(lead.status)}</span>
+                        )
                       ) : (
                         <span className="text-emerald-600 font-medium">{tStatus('Converted')}</span>
                       )}
@@ -245,12 +257,14 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
               const openTaskUrl = `/tasks?open=${encodeURIComponent(task.id)}`;
               return (
                 <div key={task.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onToggleTask(task.id)}
-                    className="mt-1.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                    aria-label={`Complete task ${task.title}`}
-                  />
+                  {canUpdateTasks && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleTask(task.id)}
+                      className="mt-1.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      aria-label={`Complete task ${task.title}`}
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => onNavigate(openTaskUrl)}

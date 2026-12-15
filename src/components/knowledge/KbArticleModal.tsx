@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BookOpen, LifeBuoy, Tag } from 'lucide-react';
 import { KnowledgeArticle } from '../../types';
 import { enterpriseService } from '../../services/enterpriseService';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { Modal } from '../common/Modal';
 
@@ -21,8 +22,10 @@ export const KbArticleModal: React.FC<KbArticleModalProps> = React.memo(({
   onCreated,
   onSelectTag,
 }) => {
+  const { hasPermission } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const canReadTickets = hasPermission('tickets.read');
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Support SOP');
@@ -92,18 +95,22 @@ export const KbArticleModal: React.FC<KbArticleModalProps> = React.memo(({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                const q = article.tags[0] || article.category;
-                navigate(`/tickets?search=${encodeURIComponent(q)}`);
-              }}
-              className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
-            >
-              <LifeBuoy className="w-3.5 h-3.5" />
-              <span>View Related Support Tickets</span>
-            </button>
+            {canReadTickets ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  const q = article.tags[0] || article.category;
+                  navigate(`/tickets?search=${encodeURIComponent(q)}`);
+                }}
+                className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 hover:underline font-semibold cursor-pointer"
+              >
+                <LifeBuoy className="w-3.5 h-3.5" />
+                <span>View Related Support Tickets</span>
+              </button>
+            ) : (
+              <span />
+            )}
             <button
               type="button"
               onClick={onClose}

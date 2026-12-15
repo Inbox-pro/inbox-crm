@@ -55,16 +55,16 @@ export default function App() {
                       >
                         <Route path="/" element={<Navigate to="/dashboard" replace />} />
                         <Route path="/dashboard" element={<Dashboard />} />
-                        <Route path="/leads" element={<Leads />} />
-                        <Route path="/contacts" element={<Contacts />} />
-                        <Route path="/companies" element={<Companies />} />
-                        <Route path="/deals" element={<Deals />} />
-                        <Route path="/tasks" element={<Tasks />} />
+                        <Route path="/leads" element={<ProtectedRoute requiredPermission="leads.read"><Leads /></ProtectedRoute>} />
+                        <Route path="/contacts" element={<ProtectedRoute requiredPermission="contacts.read"><Contacts /></ProtectedRoute>} />
+                        <Route path="/companies" element={<ProtectedRoute requiredPermission="companies.read"><Companies /></ProtectedRoute>} />
+                        <Route path="/deals" element={<ProtectedRoute requiredPermission="deals.read"><Deals /></ProtectedRoute>} />
+                        <Route path="/tasks" element={<ProtectedRoute requiredPermission="tasks.read"><Tasks /></ProtectedRoute>} />
                         <Route path="/activities" element={<Activities />} />
-                        <Route path="/reports" element={<Reports />} />
-                        <Route path="/tickets" element={<Tickets />} />
-                        <Route path="/marketing" element={<Marketing />} />
-                        <Route path="/knowledge" element={<KnowledgeBase />} />
+                        <Route path="/reports" element={<ProtectedRoute requiredPermission="reports.read"><Reports /></ProtectedRoute>} />
+                        <Route path="/tickets" element={<ProtectedRoute requiredPermission="tickets.read"><Tickets /></ProtectedRoute>} />
+                        <Route path="/marketing" element={<ProtectedRoute requiredPermission="campaigns.read"><Marketing /></ProtectedRoute>} />
+                        <Route path="/knowledge" element={<ProtectedRoute requiredPermission="kb.read"><KnowledgeBase /></ProtectedRoute>} />
                         <Route
                           path="/automation"
                           element={

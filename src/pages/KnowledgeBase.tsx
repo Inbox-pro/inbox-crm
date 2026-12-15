@@ -11,7 +11,7 @@ import { KbAssistantPanel } from '../components/knowledge/KbAssistantPanel';
 import { KbArticleModal } from '../components/knowledge/KbArticleModal';
 
 export const KnowledgeBase: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, role } = useAuth();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -24,6 +24,7 @@ export const KnowledgeBase: React.FC = () => {
   const [selectedArticle, setSelectedArticle] = useState<KnowledgeArticle | null>(null);
 
   const canManageKb = hasPermission('kb.manage');
+  const canDeleteKb = role === 'Super Admin' || role === 'Admin' || role === 'Manager';
 
   const loadArticles = useCallback(async () => {
     setLoading(true);
@@ -166,7 +167,7 @@ export const KnowledgeBase: React.FC = () => {
                 <span>
                   By {art.authorName} • Tags: {art.tags.join(', ') || 'general'}
                 </span>
-                {canManageKb && (
+                {canDeleteKb && (
                   <button
                     type="button"
                     onClick={async (e) => {

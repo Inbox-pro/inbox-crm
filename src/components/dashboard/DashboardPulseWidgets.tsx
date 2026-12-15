@@ -13,20 +13,27 @@ interface DashboardPulseWidgetsProps {
     totalSegmentedAudience: number;
     totalCampaignConversions: number;
   } | null;
+  canViewTickets?: boolean;
+  canViewMarketing?: boolean;
 }
 
 export const DashboardPulseWidgets: React.FC<DashboardPulseWidgetsProps> = React.memo(({
   supportSummary,
   marketingSummary,
+  canViewTickets = true,
+  canViewMarketing = true,
 }) => {
   const navigate = useNavigate();
 
+  if (!canViewTickets && !canViewMarketing) return null;
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div
-        onClick={() => navigate('/tickets')}
-        className="text-left p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
-      >
+      {canViewTickets && (
+        <div
+          onClick={() => navigate('/tickets')}
+          className="text-left p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+        >
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 flex items-center justify-center text-blue-600 shrink-0">
             <LifeBuoy className="w-5 h-5" />
@@ -56,7 +63,9 @@ export const DashboardPulseWidgets: React.FC<DashboardPulseWidgetsProps> = React
           Avg {supportSummary?.avgResolutionHours ?? 0}h
         </span>
       </div>
+      )}
 
+      {canViewMarketing && (
       <div
         onClick={() => navigate('/marketing')}
         className="text-left p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-400 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
@@ -90,6 +99,7 @@ export const DashboardPulseWidgets: React.FC<DashboardPulseWidgetsProps> = React
           {marketingSummary?.totalCampaignConversions ?? 0} Conv.
         </span>
       </div>
+      )}
     </div>
   );
 });

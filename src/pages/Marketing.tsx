@@ -14,7 +14,7 @@ import { SegmentModal } from '../components/marketing/SegmentModal';
 import { CampaignModal } from '../components/marketing/CampaignModal';
 
 export const Marketing: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, role } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,7 +34,9 @@ export const Marketing: React.FC = () => {
 
   const canManageSegments = hasPermission('segments.manage');
   const canCreateCampaign = hasPermission('campaigns.create');
+  const canUpdateCampaign = hasPermission('campaigns.update');
   const canDeleteCampaign = hasPermission('campaigns.delete');
+  const canDeleteSegment = canDeleteCampaign || role === 'Manager';
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -222,7 +224,8 @@ export const Marketing: React.FC = () => {
         <CampaignsGrid
           campaigns={campaigns}
           highlightedId={highlightedCampaignId}
-          canManage={canDeleteCampaign}
+          canUpdate={canUpdateCampaign}
+          canDelete={canDeleteCampaign}
           onSelectSegment={handleSelectSegmentFromCampaign}
           onToggleStatus={handleToggleCampaignStatus}
           onDelete={handleDeleteCampaign}
@@ -233,7 +236,7 @@ export const Marketing: React.FC = () => {
           expandedSegmentId={expandedSegmentId}
           onToggleExpand={handleToggleExpandSegment}
           canCreateCampaign={canCreateCampaign}
-          canDeleteSegment={canDeleteCampaign}
+          canDeleteSegment={canDeleteSegment}
           onLaunchCampaignForSegment={handleLaunchCampaignForSegment}
           onDeleteSegment={handleDeleteSegment}
         />

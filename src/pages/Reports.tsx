@@ -294,7 +294,7 @@ export const Reports: React.FC = () => {
 
       {(data?.supportMetrics || data?.marketingMetrics) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {data?.supportMetrics && (
+          {data?.supportMetrics && hasPermission('tickets.read') && (
             <div
               onClick={() => navigate('/tickets')}
               className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 transition-colors shadow-xs space-y-2 cursor-pointer group"
@@ -342,7 +342,7 @@ export const Reports: React.FC = () => {
               </div>
             </div>
           )}
-          {data?.marketingMetrics && (
+          {data?.marketingMetrics && hasPermission('campaigns.read') && (
             <div
               onClick={() => navigate('/marketing')}
               className="p-4 sm:p-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-purple-400 transition-colors shadow-xs space-y-2 cursor-pointer group"

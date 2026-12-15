@@ -52,7 +52,12 @@ export const Dashboard: React.FC = () => {
 
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { currentOrg, currentUser } = useAuth();
+  const { currentOrg, currentUser, hasPermission } = useAuth();
+  const canViewDeals = hasPermission('deals.read');
+  const canViewTickets = hasPermission('tickets.read');
+  const canViewMarketing = hasPermission('campaigns.read');
+  const canConvertLeads = hasPermission('leads.update');
+  const canUpdateTasks = hasPermission('tasks.update');
   const widgetStorageKey = `inbox_crm_dashboard_widgets_${currentUser?.id || 'default'}`;
   const [widgets, setWidgets] = useState<DashboardWidgetConfig[]>(() => {
     try {
@@ -343,7 +348,7 @@ export const Dashboard: React.FC = () => {
                   icon={TrendingUp}
                   iconBg="bg-indigo-50 dark:bg-indigo-950/50"
                   iconColor="text-indigo-600 dark:text-indigo-400"
-                  onClick={() => navigate('/deals')}
+                  onClick={canViewDeals ? () => navigate('/deals') : undefined}
                 />
                 <KpiCard
                   id="kpi-won-revenue"
@@ -384,6 +389,8 @@ export const Dashboard: React.FC = () => {
                 key={w.id}
                 supportSummary={supportSummary}
                 marketingSummary={marketingSummary}
+                canViewTickets={canViewTickets}
+                canViewMarketing={canViewMarketing}
               />
             );
           }
@@ -396,7 +403,7 @@ export const Dashboard: React.FC = () => {
                 chartRevenueData={chartRevenueData}
                 maxStageVal={maxStageVal}
                 forecastSharePercent={forecastSharePercent}
-                onNavigateDeals={() => navigate('/deals')}
+                onNavigateDeals={canViewDeals ? () => navigate('/deals') : () => navigate('/reports')}
               />
             );
           }
@@ -410,6 +417,9 @@ export const Dashboard: React.FC = () => {
               topLeads={filteredTopLeads}
               tasks={filteredTasks}
               totalOpenTasks={filteredOpenTasksAll.length || totalOpenTasks}
+              canConvertLeads={canConvertLeads}
+              canUpdateTasks={canUpdateTasks}
+              canViewDeals={canViewDeals}
               onNavigate={navigate}
               onConvertLead={handleConvertLead}
               onToggleTask={handleToggleTask}

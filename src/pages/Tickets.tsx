@@ -16,7 +16,7 @@ import { TicketCreateModal } from '../components/tickets/TicketCreateModal';
 import { TicketDetailDrawer } from '../components/tickets/TicketDetailDrawer';
 
 export const Tickets: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, role, currentUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -63,6 +63,13 @@ export const Tickets: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    const canListUsers = role === 'Super Admin' || role === 'Admin' || role === 'Manager';
+    if (!canListUsers) {
+      setStaffUsers(currentUser ? [currentUser] : []);
+      return () => {
+        active = false;
+      };
+    }
     void authService.getUsers().then((res) => {
       if (!active || !res.success || !Array.isArray(res.data)) return;
       setStaffUsers(res.data.filter((u) => u.status === 'Active'));
@@ -70,7 +77,7 @@ export const Tickets: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [role, currentUser]);
 
   // Deep-link handling for ?open=<id>, ?status=, ?search=, ?new=1
   useEffect(() => {

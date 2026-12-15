@@ -163,16 +163,34 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
 
   const navItems = [
     { to: '/dashboard', label: t('nav.dashboard', 'Dashboard'), icon: LayoutDashboard },
-    { to: '/leads', label: t('nav.leads', 'Leads'), icon: Users, badge: String(counts.leads) },
-    { to: '/contacts', label: t('nav.contacts', 'Contacts'), icon: Contact, badge: String(counts.contacts) },
-    { to: '/companies', label: t('nav.companies', 'Companies'), icon: Building2, badge: String(counts.companies) },
-    { to: '/deals', label: t('nav.deals', 'Deals & Pipeline'), icon: Kanban, badge: String(counts.deals) },
-    { to: '/tasks', label: t('nav.tasks', 'Tasks'), icon: CheckSquare, badge: String(counts.tasks) },
+    ...(hasPermission('leads.read')
+      ? [{ to: '/leads', label: t('nav.leads', 'Leads'), icon: Users, badge: String(counts.leads) }]
+      : []),
+    ...(hasPermission('contacts.read')
+      ? [{ to: '/contacts', label: t('nav.contacts', 'Contacts'), icon: Contact, badge: String(counts.contacts) }]
+      : []),
+    ...(hasPermission('companies.read')
+      ? [{ to: '/companies', label: t('nav.companies', 'Companies'), icon: Building2, badge: String(counts.companies) }]
+      : []),
+    ...(hasPermission('deals.read')
+      ? [{ to: '/deals', label: t('nav.deals', 'Deals & Pipeline'), icon: Kanban, badge: String(counts.deals) }]
+      : []),
+    ...(hasPermission('tasks.read')
+      ? [{ to: '/tasks', label: t('nav.tasks', 'Tasks'), icon: CheckSquare, badge: String(counts.tasks) }]
+      : []),
     { to: '/activities', label: t('nav.activities', 'Activities'), icon: History, badge: String(counts.activities) },
-    { to: '/tickets', label: t('nav.tickets', 'Support Tickets'), icon: LifeBuoy, badge: String(counts.tickets) },
-    { to: '/marketing', label: t('nav.marketing', 'Marketing & Segments'), icon: Megaphone, badge: String(counts.marketing) },
-    { to: '/knowledge', label: t('nav.knowledge', 'Knowledge Base'), icon: BookOpen, badge: String(counts.knowledge) },
-    { to: '/reports', label: t('nav.reports', 'Reports & Analytics'), icon: BarChart3 },
+    ...(hasPermission('tickets.read')
+      ? [{ to: '/tickets', label: t('nav.tickets', 'Support Tickets'), icon: LifeBuoy, badge: String(counts.tickets) }]
+      : []),
+    ...(hasPermission('campaigns.read')
+      ? [{ to: '/marketing', label: t('nav.marketing', 'Marketing & Segments'), icon: Megaphone, badge: String(counts.marketing) }]
+      : []),
+    ...(hasPermission('kb.read')
+      ? [{ to: '/knowledge', label: t('nav.knowledge', 'Knowledge Base'), icon: BookOpen, badge: String(counts.knowledge) }]
+      : []),
+    ...(hasPermission('reports.read')
+      ? [{ to: '/reports', label: t('nav.reports', 'Reports & Analytics'), icon: BarChart3 }]
+      : []),
     ...(hasPermission('workflows.manage') || hasPermission('integrations.manage')
       ? [{ to: '/automation', label: t('nav.automation', 'Workflows & API'), icon: Workflow, badge: String(counts.workflows) }]
       : []),
