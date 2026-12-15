@@ -325,13 +325,13 @@ function getAffectedCachePrefixes(urlPath: string): string[] | null {
     return ['/api/tickets', '/api/notifications', '/api/reports'];
   }
   if (urlPath.startsWith('/api/marketing')) {
-    return ['/api/marketing', '/api/reports'];
+    return ['/api/marketing', '/api/notifications', '/api/reports'];
   }
   if (urlPath.startsWith('/api/enterprise/workflows')) {
     return ['/api/enterprise/workflows', '/api/notifications', '/api/reports'];
   }
   if (urlPath.startsWith('/api/enterprise/knowledge')) {
-    return ['/api/enterprise/knowledge', '/api/reports'];
+    return ['/api/enterprise/knowledge', '/api/notifications', '/api/reports'];
   }
   if (urlPath.startsWith('/api/enterprise/api-keys')) {
     return ['/api/enterprise/api-keys'];
