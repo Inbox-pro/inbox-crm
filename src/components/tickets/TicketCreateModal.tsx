@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { SupportTicket, TicketPriority, User } from '../../types';
 import { ticketsService } from '../../services/ticketsService';
 import { aiService } from '../../services/aiService';
 import { useToast } from '../../context/ToastContext';
+import { runWithActionProgress } from '../../utils/actionProgress';
 import { Modal } from '../common/Modal';
 
 interface TicketCreateModalProps {
@@ -27,6 +28,8 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
     const [contactName, setContactName] = useState(initialContact);
     const [classifying, setClassifying] = useState(false);
     const [creating, setCreating] = useState(false);
+    const submitLockRef = useRef(false);
+    const classifyLockRef = useRef(false);
 
     useEffect(() => {
       if (isOpen) {
@@ -40,14 +43,20 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
     }, [isOpen, initialCompany, initialContact, staffUsers, assignedToId]);
 
     const handleAutoClassify = async () => {
+      if (classifyLockRef.current || submitLockRef.current) return;
       if (!subject.trim() && !description.trim()) {
         showToast('Enter a subject or description first', 'info');
         return;
       }
+      classifyLockRef.current = true;
       setClassifying(true);
       try {
-        const res = await aiService.classifyTicket(subject, description);
-        if (res.success && res.data) {
+        const res = await runWithActionProgress(
+          'Classifying ticket with AI...',
+          () => aiService.classifyTicket(subject, description),
+          'ticket-auto-classify'
+        );
+        if (res?.success && res.data) {
           setCategory(res.data.category);
           setPriority(res.data.priority);
           showToast(res.data.rationale, 'success');
@@ -55,27 +64,35 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
       } catch {
         showToast('AI classification unavailable', 'error');
       } finally {
+        classifyLockRef.current = false;
         setClassifying(false);
       }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!subject.trim()) return;
+      if (submitLockRef.current || !subject.trim()) return;
+      submitLockRef.current = true;
       setCreating(true);
       try {
         const selectedStaff = staffUsers.find((u) => u.id === assignedToId);
-        const res = await ticketsService.createTicket({
-          subject: subject.trim(),
-          description: description.trim(),
-          category,
-          priority,
-          assignedToId: selectedStaff ? selectedStaff.id : 'unassigned',
-          assignedToName: selectedStaff ? selectedStaff.name : 'Unassigned',
-          relatedCompanyName: companyName.trim() || undefined,
-          relatedContactName: contactName.trim() || undefined,
-        });
-        if (res.success && res.data) {
+        const trimmedSubject = subject.trim();
+        const res = await runWithActionProgress(
+          'Creating support ticket...',
+          () =>
+            ticketsService.createTicket({
+              subject: trimmedSubject,
+              description: description.trim(),
+              category,
+              priority,
+              assignedToId: selectedStaff ? selectedStaff.id : 'unassigned',
+              assignedToName: selectedStaff ? selectedStaff.name : 'Unassigned',
+              relatedCompanyName: companyName.trim() || undefined,
+              relatedContactName: contactName.trim() || undefined,
+            }),
+          `ticket-create-${trimmedSubject.toLowerCase()}`
+        );
+        if (res?.success && res.data) {
           showToast(`Created ${res.data.ticketNumber} (${res.data.slaHours}h SLA)`, 'success');
           setSubject('');
           setDescription('');
@@ -87,6 +104,7 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
       } catch (err: any) {
         showToast(err?.message || 'Failed to create ticket', 'error');
       } finally {
+        submitLockRef.current = false;
         setCreating(false);
       }
     };
@@ -121,8 +139,8 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
               <button
                 type="button"
                 onClick={handleAutoClassify}
-                disabled={classifying}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
+                disabled={classifying || creating}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-600 dark:text-purple-400 hover:underline disabled:opacity-50 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{classifying ? 'Classifying...' : 'AI Auto-Classify'}</span>
@@ -210,15 +228,16 @@ export const TicketCreateModal: React.FC<TicketCreateModalProps> = React.memo(
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
+              disabled={creating}
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={creating}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+              disabled={creating || classifying}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold"
             >
               {creating ? 'Creating...' : 'Create Ticket'}
             </button>

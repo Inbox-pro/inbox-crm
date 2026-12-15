@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, Plus, Search, Trash2 } from 'lucide-react';
 import { KnowledgeArticle } from '../types';
 import { enterpriseService } from '../services/enterpriseService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { runWithActionProgress } from '../utils/actionProgress';
 import { PageHeader } from '../components/common/PageHeader';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { KbAssistantPanel } from '../components/knowledge/KbAssistantPanel';
@@ -22,6 +23,8 @@ export const KnowledgeBase: React.FC = () => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState<KnowledgeArticle | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deleteLockRef = useRef<Set<string>>(new Set());
 
   const canManageKb = hasPermission('kb.manage');
   const canDeleteKb = role === 'Super Admin' || role === 'Admin' || role === 'Manager';
@@ -170,13 +173,29 @@ export const KnowledgeBase: React.FC = () => {
                 {canDeleteKb && (
                   <button
                     type="button"
+                    disabled={deletingId === art.id}
                     onClick={async (e) => {
                       e.stopPropagation();
-                      await enterpriseService.deleteKnowledgeArticle(art.id);
-                      showToast('Article deleted', 'info');
-                      await loadArticles();
+                      const key = `kb-delete-${art.id}`;
+                      if (deleteLockRef.current.has(key)) return;
+                      deleteLockRef.current.add(key);
+                      setDeletingId(art.id);
+                      try {
+                        await runWithActionProgress(
+                          'Deleting article...',
+                          async () => {
+                            await enterpriseService.deleteKnowledgeArticle(art.id);
+                            showToast('Article deleted', 'info');
+                            await loadArticles();
+                          },
+                          key
+                        );
+                      } finally {
+                        deleteLockRef.current.delete(key);
+                        setDeletingId(null);
+                      }
                     }}
-                    className="text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-rose-600 hover:underline inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>

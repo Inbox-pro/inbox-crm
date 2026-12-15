@@ -6,6 +6,7 @@ import { WorkflowRule } from '../../types';
 interface WorkflowsPanelProps {
   workflows: WorkflowRule[];
   highlightedId?: string | null;
+  busyId?: string | null;
   onToggle: (wf: WorkflowRule) => void;
   onExecute: (wf: WorkflowRule) => void;
   onDelete: (id: string) => void;
@@ -22,6 +23,7 @@ const getTriggerTargetRoute = (trigger: string): { label: string; route: string 
 export const WorkflowsPanel: React.FC<WorkflowsPanelProps> = React.memo(({
   workflows,
   highlightedId,
+  busyId,
   onToggle,
   onExecute,
   onDelete,
@@ -58,8 +60,9 @@ export const WorkflowsPanel: React.FC<WorkflowsPanelProps> = React.memo(({
               </div>
               <button
                 type="button"
+                disabled={busyId === wf.id}
                 onClick={() => onToggle(wf)}
-                className={`px-2.5 py-0.5 rounded-full font-semibold cursor-pointer shrink-0 ${
+                className={`px-2.5 py-0.5 rounded-full font-semibold disabled:opacity-50 cursor-pointer shrink-0 ${
                   wf.enabled
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                     : 'bg-slate-100 text-slate-500 dark:bg-slate-800'
@@ -94,16 +97,18 @@ export const WorkflowsPanel: React.FC<WorkflowsPanelProps> = React.memo(({
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  disabled={busyId === wf.id}
                   onClick={() => onExecute(wf)}
-                  className="text-blue-600 hover:underline inline-flex items-center gap-1 font-semibold cursor-pointer"
+                  className="text-blue-600 hover:underline inline-flex items-center gap-1 font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
                   <span>Test Run</span>
                 </button>
                 <button
                   type="button"
+                  disabled={busyId === wf.id}
                   onClick={() => onDelete(wf.id)}
-                  className="text-rose-600 hover:underline cursor-pointer"
+                  className="text-rose-600 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   Delete
                 </button>

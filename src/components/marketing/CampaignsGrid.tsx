@@ -5,6 +5,7 @@ import { MarketingCampaign } from '../../types';
 interface CampaignsGridProps {
   campaigns: MarketingCampaign[];
   highlightedId?: string | null;
+  busyId?: string | null;
   canUpdate: boolean;
   canDelete: boolean;
   onSelectSegment: (segmentId: string) => void;
@@ -15,6 +16,7 @@ interface CampaignsGridProps {
 export const CampaignsGrid: React.FC<CampaignsGridProps> = React.memo(({
   campaigns,
   highlightedId,
+  busyId,
   canUpdate,
   canDelete,
   onSelectSegment,
@@ -95,8 +97,9 @@ export const CampaignsGrid: React.FC<CampaignsGridProps> = React.memo(({
                 {canUpdate && (
                   <button
                     type="button"
+                    disabled={busyId === c.id}
                     onClick={() => onToggleStatus(c)}
-                    className="text-blue-600 hover:underline cursor-pointer"
+                    className="text-blue-600 hover:underline disabled:opacity-50 cursor-pointer"
                   >
                     {c.status === 'Active' ? 'Pause' : 'Activate'}
                   </button>
@@ -104,8 +107,9 @@ export const CampaignsGrid: React.FC<CampaignsGridProps> = React.memo(({
                 {canDelete && (
                   <button
                     type="button"
+                    disabled={busyId === c.id}
                     onClick={() => onDelete(c.id)}
-                    className="text-rose-600 hover:underline cursor-pointer"
+                    className="text-rose-600 hover:underline disabled:opacity-50 cursor-pointer"
                   >
                     Delete
                   </button>

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { WorkflowActionType, WorkflowTrigger } from '../../types';
 import { enterpriseService } from '../../services/enterpriseService';
 import { useToast } from '../../context/ToastContext';
+import { runWithActionProgress } from '../../utils/actionProgress';
 import { Modal } from '../common/Modal';
 
 interface WorkflowModalProps {
@@ -17,23 +18,31 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = React.memo(({ isOpen,
   const [wfAction, setWfAction] = useState<WorkflowActionType>('send_notification');
   const [wfCondVal, setWfCondVal] = useState('80');
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wfName.trim() || submitting) return;
+    const trimmedName = wfName.trim();
+    if (!trimmedName || submitting || submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const res = await enterpriseService.createWorkflow({
-        name: wfName.trim(),
-        description: `When ${wfTrigger}, run ${wfAction}`,
-        trigger: wfTrigger,
-        conditionField: wfTrigger === 'lead.high_score' ? 'leadScore' : undefined,
-        conditionOperator: wfTrigger === 'lead.high_score' ? 'gte' : undefined,
-        conditionValue: wfTrigger === 'lead.high_score' ? wfCondVal : undefined,
-        actionType: wfAction,
-        actionConfig: { title: wfName.trim() },
-      });
-      if (res.success) {
+      const res = await runWithActionProgress(
+        'Creating workflow rule...',
+        () =>
+          enterpriseService.createWorkflow({
+            name: trimmedName,
+            description: `When ${wfTrigger}, run ${wfAction}`,
+            trigger: wfTrigger,
+            conditionField: wfTrigger === 'lead.high_score' ? 'leadScore' : undefined,
+            conditionOperator: wfTrigger === 'lead.high_score' ? 'gte' : undefined,
+            conditionValue: wfTrigger === 'lead.high_score' ? wfCondVal : undefined,
+            actionType: wfAction,
+            actionConfig: { title: trimmedName },
+          }),
+        `wf-create-${trimmedName.toLowerCase()}`
+      );
+      if (res?.success) {
         showToast('Workflow automation saved', 'success');
         setWfName('');
         onClose();
@@ -42,6 +51,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = React.memo(({ isOpen,
     } catch (err: any) {
       showToast(err?.message || 'Failed to save workflow', 'error');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -96,7 +106,12 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = React.memo(({ isOpen,
           <option value="fire_webhook">Dispatch Webhook</option>
         </select>
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border cursor-pointer">
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border disabled:opacity-50 cursor-pointer"
+          >
             Cancel
           </button>
           <button

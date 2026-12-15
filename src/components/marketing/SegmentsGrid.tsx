@@ -16,6 +16,7 @@ interface PreviewRecord {
 interface SegmentsGridProps {
   segments: CustomerSegment[];
   expandedSegmentId: string | null;
+  busyId?: string | null;
   onToggleExpand: (segmentId: string) => void;
   canCreateCampaign: boolean;
   canDeleteSegment: boolean;
@@ -26,6 +27,7 @@ interface SegmentsGridProps {
 export const SegmentsGrid: React.FC<SegmentsGridProps> = React.memo(({
   segments,
   expandedSegmentId,
+  busyId,
   onToggleExpand,
   canCreateCampaign,
   canDeleteSegment,
@@ -140,8 +142,9 @@ export const SegmentsGrid: React.FC<SegmentsGridProps> = React.memo(({
                 {canDeleteSegment && (
                   <button
                     type="button"
+                    disabled={busyId === seg.id}
                     onClick={() => onDeleteSegment(seg.id)}
-                    className="text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    className="text-rose-600 hover:underline inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>

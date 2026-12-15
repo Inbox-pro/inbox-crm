@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BookOpen, Sparkles } from 'lucide-react';
 import { aiService } from '../../services/aiService';
 import { useToast } from '../../context/ToastContext';
+import { runWithActionProgress } from '../../utils/actionProgress';
 import { AiMarkdownRenderer } from '../ai/AiMarkdownRenderer';
 
 interface KbAssistantPanelProps {
@@ -14,20 +15,28 @@ export const KbAssistantPanel: React.FC<KbAssistantPanelProps> = React.memo(({ o
   const [kbAnswer, setKbAnswer] = useState<string | null>(null);
   const [kbSources, setKbSources] = useState<Array<{ id: string; title: string; category: string }>>([]);
   const [askingAi, setAskingAi] = useState(false);
+  const askLockRef = useRef(false);
 
   const handleAskKb = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!kbQuestion.trim() || askingAi) return;
+    const query = kbQuestion.trim();
+    if (!query || askingAi || askLockRef.current) return;
+    askLockRef.current = true;
     setAskingAi(true);
     try {
-      const res = await aiService.askKnowledgeBase(kbQuestion.trim());
-      if (res.success && res.data) {
+      const res = await runWithActionProgress(
+        'Searching Knowledge Base with AI...',
+        () => aiService.askKnowledgeBase(query),
+        `kb-ask-${query.toLowerCase()}`
+      );
+      if (res?.success && res.data) {
         setKbAnswer(res.data.text);
         setKbSources(res.data.sources || []);
       }
     } catch {
       showToast('Knowledge Base Assistant failed', 'error');
     } finally {
+      askLockRef.current = false;
       setAskingAi(false);
     }
   };

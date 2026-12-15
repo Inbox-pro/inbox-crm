@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Key, Plus, Workflow } from 'lucide-react';
 import { ApiKeyRecord, WebhookEndpoint, WorkflowRule } from '../types';
 import { enterpriseService } from '../services/enterpriseService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { runWithActionProgress } from '../utils/actionProgress';
 import { PageHeader } from '../components/common/PageHeader';
 import { WorkflowsPanel } from '../components/automation/WorkflowsPanel';
 import { WorkflowModal } from '../components/automation/WorkflowModal';
@@ -23,6 +24,8 @@ export const AutomationHub: React.FC = () => {
   const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
   const [highlightedWfId, setHighlightedWfId] = useState<string | null>(null);
   const [isWfOpen, setIsWfOpen] = useState(false);
+  const [busyWfId, setBusyWfId] = useState<string | null>(null);
+  const wfLockRef = useRef<Set<string>>(new Set());
 
   const canManageWorkflows = hasPermission('workflows.manage');
   const canManageIntegrations = hasPermission('integrations.manage');
@@ -67,25 +70,70 @@ export const AutomationHub: React.FC = () => {
 
   const handleToggleWorkflow = useCallback(
     async (wf: WorkflowRule) => {
-      await enterpriseService.updateWorkflow(wf.id, { enabled: !wf.enabled });
-      await loadAll();
+      const key = `wf-toggle-${wf.id}`;
+      if (wfLockRef.current.has(key)) return;
+      wfLockRef.current.add(key);
+      setBusyWfId(wf.id);
+      try {
+        await runWithActionProgress(
+          `${wf.enabled ? 'Pausing' : 'Enabling'} workflow "${wf.name}"...`,
+          async () => {
+            await enterpriseService.updateWorkflow(wf.id, { enabled: !wf.enabled });
+            await loadAll();
+          },
+          key
+        );
+      } finally {
+        wfLockRef.current.delete(key);
+        setBusyWfId(null);
+      }
     },
     [loadAll]
   );
 
   const handleExecuteWorkflow = useCallback(
     async (wf: WorkflowRule) => {
-      await enterpriseService.executeWorkflow(wf.id);
-      showToast(`Executed "${wf.name}"`, 'success');
-      await loadAll();
+      const key = `wf-exec-${wf.id}`;
+      if (wfLockRef.current.has(key)) return;
+      wfLockRef.current.add(key);
+      setBusyWfId(wf.id);
+      try {
+        await runWithActionProgress(
+          `Running workflow "${wf.name}"...`,
+          async () => {
+            await enterpriseService.executeWorkflow(wf.id);
+            showToast(`Executed "${wf.name}"`, 'success');
+            await loadAll();
+          },
+          key
+        );
+      } finally {
+        wfLockRef.current.delete(key);
+        setBusyWfId(null);
+      }
     },
     [loadAll, showToast]
   );
 
   const handleDeleteWorkflow = useCallback(
     async (id: string) => {
-      await enterpriseService.deleteWorkflow(id);
-      await loadAll();
+      const key = `wf-delete-${id}`;
+      if (wfLockRef.current.has(key)) return;
+      wfLockRef.current.add(key);
+      setBusyWfId(id);
+      try {
+        await runWithActionProgress(
+          'Deleting workflow rule...',
+          async () => {
+            await enterpriseService.deleteWorkflow(id);
+            await loadAll();
+          },
+          key
+        );
+      } finally {
+        wfLockRef.current.delete(key);
+        setBusyWfId(null);
+      }
     },
     [loadAll]
   );
@@ -139,6 +187,7 @@ export const AutomationHub: React.FC = () => {
         <WorkflowsPanel
           workflows={workflows}
           highlightedId={highlightedWfId}
+          busyId={busyWfId}
           onToggle={handleToggleWorkflow}
           onExecute={handleExecuteWorkflow}
           onDelete={handleDeleteWorkflow}

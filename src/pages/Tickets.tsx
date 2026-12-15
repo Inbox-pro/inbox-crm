@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, LifeBuoy, Plus } from 'lucide-react';
 import { SupportTicket, User } from '../types';
@@ -6,6 +6,7 @@ import { ticketsService } from '../services/ticketsService';
 import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { runWithActionProgress } from '../utils/actionProgress';
 import { PageHeader } from '../components/common/PageHeader';
 import { KpiCard } from '../components/common/KpiCard';
 import { ConfirmDialog } from '../components/common/ConfirmDialog';
@@ -23,6 +24,7 @@ export const Tickets: React.FC = () => {
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [staffUsers, setStaffUsers] = useState<User[]>([]);
+  const deleteLockRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>(() => searchParams.get('status') || 'All');
   const [priorityFilter, setPriorityFilter] = useState<string>('All');
@@ -274,13 +276,27 @@ export const Tickets: React.FC = () => {
 
       <ConfirmDialog
         isOpen={!!ticketToDelete}
-        onClose={() => setTicketToDelete(null)}
+        onClose={() => {
+          if (!deleteLockRef.current) setTicketToDelete(null);
+        }}
         onConfirm={async () => {
-          if (!ticketToDelete) return;
-          await ticketsService.deleteTicket(ticketToDelete.id);
-          showToast(`Deleted ${ticketToDelete.ticketNumber}`, 'info');
-          setTicketToDelete(null);
-          await loadTickets();
+          if (!ticketToDelete || deleteLockRef.current) return;
+          deleteLockRef.current = true;
+          const target = ticketToDelete;
+          try {
+            await runWithActionProgress(
+              `Deleting ${target.ticketNumber}...`,
+              async () => {
+                await ticketsService.deleteTicket(target.id);
+                showToast(`Deleted ${target.ticketNumber}`, 'info');
+                setTicketToDelete(null);
+                await loadTickets();
+              },
+              `ticket-delete-${target.id}`
+            );
+          } finally {
+            deleteLockRef.current = false;
+          }
         }}
         title="Delete Support Ticket"
         message={`Delete ${ticketToDelete?.ticketNumber}? Resolution history will be permanently removed.`}

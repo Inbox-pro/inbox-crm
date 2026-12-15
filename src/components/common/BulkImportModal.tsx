@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { Modal } from './Modal';
 import { enterpriseService } from '../../services/enterpriseService';
 import { useToast } from '../../context/ToastContext';
+import { runWithActionProgress } from '../../utils/actionProgress';
 
 interface BulkImportModalProps {
   isOpen: boolean;
@@ -77,6 +78,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   const [parsedRows, setParsedRows] = useState<Array<Record<string, string>>>([]);
   const [fileName, setFileName] = useState('');
   const [importing, setImporting] = useState(false);
+  const importLockRef = useRef(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -91,11 +93,16 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   };
 
   const handleImport = async () => {
-    if (parsedRows.length === 0) return;
+    if (importLockRef.current || parsedRows.length === 0) return;
+    importLockRef.current = true;
     setImporting(true);
     try {
-      const res = await enterpriseService.bulkImport(entity, parsedRows);
-      if (res.success && res.data) {
+      const res = await runWithActionProgress(
+        `Importing ${parsedRows.length} ${entity.toLowerCase()} record(s)...`,
+        () => enterpriseService.bulkImport(entity, parsedRows),
+        `bulk-import-${entity}-${parsedRows.length}-${fileName}`
+      );
+      if (res?.success && res.data) {
         showToast(
           `Imported ${res.data.importedCount} ${entity}(s)${
             res.data.skippedCount ? ` (${res.data.skippedCount} skipped)` : ''
@@ -110,6 +117,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     } catch (err: any) {
       showToast(err?.message || 'Bulk import failed', 'error');
     } finally {
+      importLockRef.current = false;
       setImporting(false);
     }
   };
@@ -147,7 +155,12 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border">
+          <button
+            type="button"
+            disabled={importing}
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border disabled:opacity-50"
+          >
             Cancel
           </button>
           <button

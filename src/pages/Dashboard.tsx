@@ -23,6 +23,7 @@ import { activitiesService } from '../services/activitiesService';
 import { leadsService } from '../services/leadsService';
 import { CRM_DATA_CHANGED_EVENT } from '../services/api';
 import { parseDateToLocal } from '../utils/dateFilter';
+import { runWithActionProgress } from '../utils/actionProgress';
 import { getClosingCountdown, getDaysInStage, formatLakhs } from '../components/deals/dealUtils';
 import { useToast } from '../context/ToastContext';
 import { useAuth } from '../context/AuthContext';
@@ -84,6 +85,8 @@ export const Dashboard: React.FC = () => {
   const { t, tPeriod } = useLanguage();
   const requestIdRef = useRef(0);
   const lastOrgIdRef = useRef<string | undefined>(currentOrg?.id);
+  const busyLockRef = useRef<Set<string>>(new Set());
+  const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (lastOrgIdRef.current !== currentOrg?.id) {
@@ -183,44 +186,55 @@ export const Dashboard: React.FC = () => {
     [periodCutoffMs]
   );
 
-  // Urgent Deal Alerts scoped to the selected dashboard period
+  // Urgent Deal Alerts scoped to the selected dashboard period (always keeping overdue/urgent fallback populated)
   const urgentDealAlerts = useMemo(() => {
-    return deals
-      .filter((d) => d.stage !== 'Won' && d.stage !== 'Lost')
-      .filter((d) => isTimestampInSelectedPeriod(d.expectedCloseDate || d.updatedAt || d.createdAt))
-      .map((deal) => {
-        const countdown = getClosingCountdown(deal);
-        const daysInStage = getDaysInStage(deal);
-        const isStuckNegotiation = deal.stage === 'Negotiation' && daysInStage >= 3;
-        const isUrgent = countdown.isOverdue || countdown.tone === 'soon' || isStuckNegotiation;
-        const reason = countdown.isOverdue
-          ? countdown.label
-          : isStuckNegotiation
-            ? `Stuck in Negotiation (${daysInStage}d)`
-            : countdown.tone === 'soon'
-              ? `Closing ${countdown.label}`
-              : '';
-        return { deal, countdown, daysInStage, isUrgent, reason };
-      })
-      .filter((item) => item.isUrgent)
-      .sort((a, b) => Number(b.countdown.isOverdue) - Number(a.countdown.isOverdue) || b.deal.value - a.deal.value)
-      .slice(0, 5);
+    const buildAlerts = (sourceDeals: Deal[]) =>
+      sourceDeals
+        .filter((d) => d.stage !== 'Won' && d.stage !== 'Lost')
+        .map((deal) => {
+          const countdown = getClosingCountdown(deal);
+          const daysInStage = getDaysInStage(deal);
+          const isStuckNegotiation = deal.stage === 'Negotiation' && daysInStage >= 3;
+          const isUrgent = countdown.isOverdue || countdown.tone === 'soon' || isStuckNegotiation;
+          const reason = countdown.isOverdue
+            ? countdown.label
+            : isStuckNegotiation
+              ? `Stuck in Negotiation (${daysInStage}d)`
+              : countdown.tone === 'soon'
+                ? `Closing ${countdown.label}`
+                : '';
+          return { deal, countdown, daysInStage, isUrgent, reason };
+        })
+        .filter((item) => item.isUrgent)
+        .sort(
+          (a, b) => Number(b.countdown.isOverdue) - Number(a.countdown.isOverdue) || b.deal.value - a.deal.value
+        );
+
+    const periodScoped = buildAlerts(
+      deals.filter(
+        (d) =>
+          getClosingCountdown(d).isOverdue ||
+          isTimestampInSelectedPeriod(d.expectedCloseDate || d.updatedAt || d.createdAt)
+      )
+    );
+    const resolved = periodScoped.length > 0 ? periodScoped : buildAlerts(deals);
+    return resolved.slice(0, 5);
   }, [deals, isTimestampInSelectedPeriod]);
 
-  const filteredActivities = useMemo(
-    () => activities.filter((a) => isTimestampInSelectedPeriod(a.occurredAt)).slice(0, 6),
-    [activities, isTimestampInSelectedPeriod]
-  );
+  const filteredActivities = useMemo(() => {
+    const scoped = activities.filter((a) => isTimestampInSelectedPeriod(a.occurredAt));
+    return (scoped.length > 0 ? scoped : activities).slice(0, 6);
+  }, [activities, isTimestampInSelectedPeriod]);
 
-  const filteredTopLeads = useMemo(
-    () => topLeads.filter((l) => isTimestampInSelectedPeriod(l.updatedAt || l.createdAt)).slice(0, 4),
-    [topLeads, isTimestampInSelectedPeriod]
-  );
+  const filteredTopLeads = useMemo(() => {
+    const scoped = topLeads.filter((l) => isTimestampInSelectedPeriod(l.updatedAt || l.createdAt));
+    return (scoped.length > 0 ? scoped : topLeads).slice(0, 4);
+  }, [topLeads, isTimestampInSelectedPeriod]);
 
-  const filteredOpenTasksAll = useMemo(
-    () => tasks.filter((tk) => isTimestampInSelectedPeriod(tk.dueDate || tk.createdAt)),
-    [tasks, isTimestampInSelectedPeriod]
-  );
+  const filteredOpenTasksAll = useMemo(() => {
+    const scoped = tasks.filter((tk) => isTimestampInSelectedPeriod(tk.dueDate || tk.createdAt));
+    return scoped.length > 0 ? scoped : tasks;
+  }, [tasks, isTimestampInSelectedPeriod]);
 
   const filteredTasks = useMemo(
     () => filteredOpenTasksAll.slice(0, 5),
@@ -248,22 +262,56 @@ export const Dashboard: React.FC = () => {
   }, [urgentDealAlerts, tasks, publishNotifications]);
 
   const handleToggleTask = async (taskId: string) => {
+    const key = `dash-task-${taskId}`;
+    if (busyLockRef.current.has(key)) return;
+    busyLockRef.current.add(key);
+    setBusyIds((prev) => ({ ...prev, [taskId]: true }));
     try {
-      await tasksService.toggleTaskComplete(taskId);
-      showToast('Task marked as completed!');
-      void fetchDashboardData();
+      await runWithActionProgress(
+        'Updating task status...',
+        async () => {
+          await tasksService.toggleTaskComplete(taskId);
+          showToast('Task marked as completed!');
+          void fetchDashboardData();
+        },
+        key
+      );
     } catch {
       showToast('Failed to update task', 'error');
+    } finally {
+      busyLockRef.current.delete(key);
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[taskId];
+        return next;
+      });
     }
   };
 
   const handleConvertLead = async (leadId: string, leadName: string) => {
+    const key = `dash-convert-${leadId}`;
+    if (busyLockRef.current.has(key)) return;
+    busyLockRef.current.add(key);
+    setBusyIds((prev) => ({ ...prev, [leadId]: true }));
     try {
-      await leadsService.convertLead(leadId, { createDeal: true, dealValue: 800000 });
-      showToast(`Lead ${leadName} converted to Contact & Deal!`);
-      void fetchDashboardData();
+      await runWithActionProgress(
+        `Converting ${leadName} to Contact & Deal...`,
+        async () => {
+          await leadsService.convertLead(leadId, { createDeal: true, dealValue: 800000 });
+          showToast(`Lead ${leadName} converted to Contact & Deal!`);
+          void fetchDashboardData();
+        },
+        key
+      );
     } catch {
       showToast('Error converting lead', 'error');
+    } finally {
+      busyLockRef.current.delete(key);
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[leadId];
+        return next;
+      });
     }
   };
 
@@ -417,6 +465,7 @@ export const Dashboard: React.FC = () => {
               topLeads={filteredTopLeads}
               tasks={filteredTasks}
               totalOpenTasks={filteredOpenTasksAll.length || totalOpenTasks}
+              busyIds={busyIds}
               canConvertLeads={canConvertLeads}
               canUpdateTasks={canUpdateTasks}
               canViewDeals={canViewDeals}

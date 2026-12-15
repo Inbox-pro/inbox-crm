@@ -22,6 +22,7 @@ interface DashboardActionFeedsProps {
   topLeads: Lead[];
   tasks: Task[];
   totalOpenTasks: number;
+  busyIds?: Record<string, boolean>;
   canConvertLeads?: boolean;
   canUpdateTasks?: boolean;
   canViewDeals?: boolean;
@@ -42,6 +43,7 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
   topLeads,
   tasks,
   totalOpenTasks,
+  busyIds = {},
   canConvertLeads = true,
   canUpdateTasks = true,
   canViewDeals = true,
@@ -213,8 +215,9 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                         canConvertLeads ? (
                           <button
                             type="button"
+                            disabled={Boolean(busyIds[lead.id])}
                             onClick={() => onConvertLead(lead.id, lead.name)}
-                            className="text-blue-600 dark:text-blue-400 font-medium hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                            className="text-blue-600 dark:text-blue-400 font-medium hover:underline disabled:opacity-50 inline-flex items-center gap-0.5 cursor-pointer"
                           >
                             {t('leads.convert', 'Convert')} <ArrowRight className="w-3 h-3" aria-hidden="true" />
                           </button>
@@ -260,8 +263,9 @@ export const DashboardActionFeeds: React.FC<DashboardActionFeedsProps> = ({
                   {canUpdateTasks && (
                     <button
                       type="button"
+                      disabled={Boolean(busyIds[task.id])}
                       onClick={() => onToggleTask(task.id)}
-                      className="mt-1.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-400 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      className="mt-1.5 w-4 h-4 rounded border border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-400 disabled:opacity-40 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                       aria-label={`Complete task ${task.title}`}
                     />
                   )}

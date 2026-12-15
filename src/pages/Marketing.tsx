@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Filter, Megaphone, Plus, Target, Users } from 'lucide-react';
 import { CustomerSegment, MarketingCampaign } from '../types';
 import { marketingService } from '../services/marketingService';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { runWithActionProgress } from '../utils/actionProgress';
 import { PageHeader } from '../components/common/PageHeader';
 import { KpiCard } from '../components/common/KpiCard';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
@@ -31,6 +32,8 @@ export const Marketing: React.FC = () => {
   const [isSegModalOpen, setIsSegModalOpen] = useState(false);
   const [isCmpModalOpen, setIsCmpModalOpen] = useState(false);
   const [presetSegmentId, setPresetSegmentId] = useState<string>('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const busyLockRef = useRef<Set<string>>(new Set());
 
   const canManageSegments = hasPermission('segments.manage');
   const canCreateCampaign = hasPermission('campaigns.create');
@@ -85,27 +88,72 @@ export const Marketing: React.FC = () => {
 
   const handleToggleCampaignStatus = useCallback(
     async (c: MarketingCampaign) => {
-      const next = c.status === 'Active' ? 'Paused' : 'Active';
-      await marketingService.updateCampaign(c.id, { status: next });
-      await loadData();
+      const key = `campaign-status-${c.id}`;
+      if (busyLockRef.current.has(key)) return;
+      busyLockRef.current.add(key);
+      setBusyId(c.id);
+      try {
+        const next = c.status === 'Active' ? 'Paused' : 'Active';
+        await runWithActionProgress(
+          `${next === 'Active' ? 'Activating' : 'Pausing'} "${c.name}"...`,
+          async () => {
+            await marketingService.updateCampaign(c.id, { status: next });
+            await loadData();
+          },
+          key
+        );
+      } finally {
+        busyLockRef.current.delete(key);
+        setBusyId(null);
+      }
     },
     [loadData]
   );
 
   const handleDeleteCampaign = useCallback(
     async (id: string) => {
-      await marketingService.deleteCampaign(id);
-      showToast('Campaign deleted', 'info');
-      await loadData();
+      const key = `campaign-delete-${id}`;
+      if (busyLockRef.current.has(key)) return;
+      busyLockRef.current.add(key);
+      setBusyId(id);
+      try {
+        await runWithActionProgress(
+          'Deleting marketing campaign...',
+          async () => {
+            await marketingService.deleteCampaign(id);
+            showToast('Campaign deleted', 'info');
+            await loadData();
+          },
+          key
+        );
+      } finally {
+        busyLockRef.current.delete(key);
+        setBusyId(null);
+      }
     },
     [loadData, showToast]
   );
 
   const handleDeleteSegment = useCallback(
     async (id: string) => {
-      await marketingService.deleteSegment(id);
-      showToast('Segment removed', 'info');
-      await loadData();
+      const key = `segment-delete-${id}`;
+      if (busyLockRef.current.has(key)) return;
+      busyLockRef.current.add(key);
+      setBusyId(id);
+      try {
+        await runWithActionProgress(
+          'Deleting customer segment...',
+          async () => {
+            await marketingService.deleteSegment(id);
+            showToast('Segment removed', 'info');
+            await loadData();
+          },
+          key
+        );
+      } finally {
+        busyLockRef.current.delete(key);
+        setBusyId(null);
+      }
     },
     [loadData, showToast]
   );
@@ -224,6 +272,7 @@ export const Marketing: React.FC = () => {
         <CampaignsGrid
           campaigns={campaigns}
           highlightedId={highlightedCampaignId}
+          busyId={busyId}
           canUpdate={canUpdateCampaign}
           canDelete={canDeleteCampaign}
           onSelectSegment={handleSelectSegmentFromCampaign}
@@ -234,6 +283,7 @@ export const Marketing: React.FC = () => {
         <SegmentsGrid
           segments={segments}
           expandedSegmentId={expandedSegmentId}
+          busyId={busyId}
           onToggleExpand={handleToggleExpandSegment}
           canCreateCampaign={canCreateCampaign}
           canDeleteSegment={canDeleteSegment}

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Copy, Key, Trash2, Webhook } from 'lucide-react';
 import { ApiKeyRecord, WebhookEndpoint } from '../../types';
 import { enterpriseService } from '../../services/enterpriseService';
 import { useToast } from '../../context/ToastContext';
+import { runWithActionProgress } from '../../utils/actionProgress';
 
 interface ApiIntegrationsPanelProps {
   apiKeys: ApiKeyRecord[];
@@ -20,35 +21,64 @@ export const ApiIntegrationsPanel: React.FC<ApiIntegrationsPanelProps> = React.m
   const [newKeyName, setNewKeyName] = useState('');
   const [whName, setWhName] = useState('');
   const [whUrl, setWhUrl] = useState('');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const lockRef = useRef<Set<string>>(new Set());
 
   const handleCreateApiKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newKeyName.trim()) return;
-    const res = await enterpriseService.createApiKey({
-      name: newKeyName.trim(),
-      scopes: ['leads:read', 'deals:read', 'tickets:read'],
-    });
-    if (res.success && res.data) {
-      setRevealedKey(res.data.rawKey || null);
-      setNewKeyName('');
-      showToast('API Key created — copy it now', 'success');
-      await onRefresh();
+    const trimmedName = newKeyName.trim();
+    if (!trimmedName || lockRef.current.has('create-key')) return;
+    lockRef.current.add('create-key');
+    setBusyKey('create-key');
+    try {
+      const res = await runWithActionProgress(
+        'Generating REST API key...',
+        () =>
+          enterpriseService.createApiKey({
+            name: trimmedName,
+            scopes: ['leads:read', 'deals:read', 'tickets:read'],
+          }),
+        `apikey-create-${trimmedName.toLowerCase()}`
+      );
+      if (res?.success && res.data) {
+        setRevealedKey(res.data.rawKey || null);
+        setNewKeyName('');
+        showToast('API Key created — copy it now', 'success');
+        await onRefresh();
+      }
+    } finally {
+      lockRef.current.delete('create-key');
+      setBusyKey(null);
     }
   };
 
   const handleCreateWebhook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!whName.trim() || !whUrl.trim()) return;
-    const res = await enterpriseService.createWebhook({
-      name: whName.trim(),
-      url: whUrl.trim(),
-      events: ['lead.created', 'deal.stage_changed', 'ticket.sla_breached'],
-    });
-    if (res.success) {
-      setWhName('');
-      setWhUrl('');
-      showToast('Webhook endpoint registered', 'success');
-      await onRefresh();
+    const trimmedName = whName.trim();
+    const trimmedUrl = whUrl.trim();
+    if (!trimmedName || !trimmedUrl || lockRef.current.has('create-wh')) return;
+    lockRef.current.add('create-wh');
+    setBusyKey('create-wh');
+    try {
+      const res = await runWithActionProgress(
+        'Registering webhook endpoint...',
+        () =>
+          enterpriseService.createWebhook({
+            name: trimmedName,
+            url: trimmedUrl,
+            events: ['lead.created', 'deal.stage_changed', 'ticket.sla_breached'],
+          }),
+        `webhook-create-${trimmedUrl.toLowerCase()}`
+      );
+      if (res?.success) {
+        setWhName('');
+        setWhUrl('');
+        showToast('Webhook endpoint registered', 'success');
+        await onRefresh();
+      }
+    } finally {
+      lockRef.current.delete('create-wh');
+      setBusyKey(null);
     }
   };
 
@@ -70,9 +100,10 @@ export const ApiIntegrationsPanel: React.FC<ApiIntegrationsPanelProps> = React.m
           />
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+            disabled={busyKey === 'create-key'}
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
           >
-            Generate
+            {busyKey === 'create-key' ? 'Generating...' : 'Generate'}
           </button>
         </form>
         {revealedKey && (
@@ -102,12 +133,28 @@ export const ApiIntegrationsPanel: React.FC<ApiIntegrationsPanelProps> = React.m
               </div>
               <button
                 type="button"
+                disabled={busyKey === `revoke-${k.id}`}
                 onClick={async () => {
-                  await enterpriseService.revokeApiKey(k.id);
-                  showToast('API key revoked', 'info');
-                  await onRefresh();
+                  const key = `revoke-${k.id}`;
+                  if (lockRef.current.has(key)) return;
+                  lockRef.current.add(key);
+                  setBusyKey(key);
+                  try {
+                    await runWithActionProgress(
+                      `Revoking API key "${k.name}"...`,
+                      async () => {
+                        await enterpriseService.revokeApiKey(k.id);
+                        showToast('API key revoked', 'info');
+                        await onRefresh();
+                      },
+                      key
+                    );
+                  } finally {
+                    lockRef.current.delete(key);
+                    setBusyKey(null);
+                  }
                 }}
-                className="text-rose-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-rose-600 hover:underline inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Revoke</span>
@@ -141,9 +188,10 @@ export const ApiIntegrationsPanel: React.FC<ApiIntegrationsPanelProps> = React.m
             />
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold cursor-pointer"
+              disabled={busyKey === 'create-wh'}
+              className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-semibold cursor-pointer"
             >
-              Add
+              {busyKey === 'create-wh' ? 'Adding...' : 'Add'}
             </button>
           </div>
         </form>
@@ -161,22 +209,54 @@ export const ApiIntegrationsPanel: React.FC<ApiIntegrationsPanelProps> = React.m
               <div className="flex justify-end gap-3 pt-1">
                 <button
                   type="button"
+                  disabled={busyKey === `test-wh-${wh.id}`}
                   onClick={async () => {
-                    await enterpriseService.testWebhook(wh.id);
-                    showToast('Webhook ping succeeded', 'success');
-                    await onRefresh();
+                    const key = `test-wh-${wh.id}`;
+                    if (lockRef.current.has(key)) return;
+                    lockRef.current.add(key);
+                    setBusyKey(key);
+                    try {
+                      await runWithActionProgress(
+                        `Sending test ping to "${wh.name}"...`,
+                        async () => {
+                          await enterpriseService.testWebhook(wh.id);
+                          showToast('Webhook ping succeeded', 'success');
+                          await onRefresh();
+                        },
+                        key
+                      );
+                    } finally {
+                      lockRef.current.delete(key);
+                      setBusyKey(null);
+                    }
                   }}
-                  className="text-blue-600 hover:underline cursor-pointer"
+                  className="text-blue-600 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   Test Ping
                 </button>
                 <button
                   type="button"
+                  disabled={busyKey === `del-wh-${wh.id}`}
                   onClick={async () => {
-                    await enterpriseService.deleteWebhook(wh.id);
-                    await onRefresh();
+                    const key = `del-wh-${wh.id}`;
+                    if (lockRef.current.has(key)) return;
+                    lockRef.current.add(key);
+                    setBusyKey(key);
+                    try {
+                      await runWithActionProgress(
+                        `Removing webhook "${wh.name}"...`,
+                        async () => {
+                          await enterpriseService.deleteWebhook(wh.id);
+                          await onRefresh();
+                        },
+                        key
+                      );
+                    } finally {
+                      lockRef.current.delete(key);
+                      setBusyKey(null);
+                    }
                   }}
-                  className="text-rose-600 hover:underline cursor-pointer"
+                  className="text-rose-600 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   Delete
                 </button>
